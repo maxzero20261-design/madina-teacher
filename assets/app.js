@@ -40,6 +40,19 @@ function fmtDay(v) {
 }
 function num(v) { return v == null ? 0 : Number(v); }
 
+/* جوجل درايف: نقبل أي شكل لينك أو الـID لوحده، ونحوّله لصيغة العرض */
+function driveFileId(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  let m = s.match(/\/file\/d\/([-\w]{10,})/);
+  if (m) return m[1];
+  m = s.match(/[?&]id=([-\w]{10,})/);
+  if (m) return m[1];
+  if (/^[-\w]{20,}$/.test(s)) return s;
+  return '';
+}
+function drivePreview(id) { return id ? 'https://drive.google.com/file/d/' + id + '/preview' : ''; }
+
 async function rpc(name, args) {
   const { data, error } = await S.sb.rpc(name, args || {});
   if (error) throw new Error(error.message || String(error));
@@ -516,8 +529,40 @@ async function bookForm(b, tab) {
     const sub = field(body, 'الوصف', input('text', isNew ? '' : (b.sub || '')));
     const icon = field(body, 'الأيقونة', input('text', isNew ? '' : (b.icon || '')));
     const note = field(body, 'ملاحظة', input('text', isNew ? '' : (b.note || '')));
-    const pdf = field(body, 'رابط PDF الشرح', input('text', isNew ? '' : (b.pdf_url || ''), 'https://...'));
+    const pdf = field(body, 'رابط PDF الشرح (جوجل درايف)', input('text', isNew ? '' : (b.pdf_url || ''), 'https://drive.google.com/file/d/<ID>/view'));
     pdf.dir = 'ltr';
+    const pdfState = el('div', 'hint', 'الصق لينك درايف بأي شكل، أو الـID لوحده — هنحوّله لصيغة العرض التلقائي.');
+    const pdfBox = el('div');
+    pdf.parentNode.after(pdfState);
+    pdfState.after(pdfBox);
+    const renderPdf = () => {
+      const id = driveFileId(pdf.value);
+      pdfBox.innerHTML = '';
+      if (!id) {
+        pdfState.textContent = 'مفيش ملف. الصق لينك درايف أو الـID.';
+        return;
+      }
+      const url = drivePreview(id);
+      pdfState.textContent = 'هيتخزن كده: ' + url;
+      const badge = el('div', 'hint', 'بحمّل المعاينة...');
+      const fr = el('iframe');
+      fr.src = url;
+      fr.style.width = '100%';
+      fr.style.height = '320px';
+      fr.style.border = '1px solid var(--line)';
+      fr.style.borderRadius = '11px';
+      fr.style.marginTop = '6px';
+      let done = false;
+      const probe = new Image();
+      probe.onload = () => { if (done) return; done = true; badge.textContent = 'الملف متاح ✓'; badge.style.color = 'var(--ok)'; };
+      probe.onerror = () => { if (done) return; done = true; badge.textContent = 'الملف مش مشارَك — من درايف: مشاركة ← أي حد عنده اللينك ← Viewer'; badge.style.color = 'var(--danger)'; };
+      probe.src = 'https://drive.google.com/thumbnail?id=' + id + '&sz=w200';
+      setTimeout(() => { if (!done) { done = true; badge.textContent = 'بص على الإطار تحت: لو فاضي أو بيطلب وصول → الملف مش مشارَك (درايف: مشاركة ← أي حد عنده اللينك ← Viewer).'; } }, 6000);
+      pdfBox.appendChild(badge);
+      pdfBox.appendChild(fr);
+    };
+    pdf.addEventListener('input', () => { clearTimeout(pdf._t); pdf._t = setTimeout(renderPdf, 500); });
+    renderPdf();
     const sort = field(body, 'الترتيب', input('number', isNew ? 0 : b.sort));
     const isRef = field(body, 'مرجع؟', select(['no', 'yes'], (!isNew && b.is_ref) ? 'yes' : 'no', { no: 'لأ', yes: 'أيوه' }));
     const active = field(body, 'الحالة', select(['yes', 'no'], (isNew || b.active) ? 'yes' : 'no', { yes: 'مفعّل', no: 'مقفول' }));
@@ -574,7 +619,7 @@ async function bookForm(b, tab) {
           p_sort: Number(sort.value || 0),
           p_active: active.value === 'yes',
           p_docs: picked,
-          p_pdf_url: (pdf.value || '').trim() || null
+          p_pdf_url: drivePreview(driveFileId(pdf.value)) || null
         });
         closeModal();
         toast('اتحفظ');
