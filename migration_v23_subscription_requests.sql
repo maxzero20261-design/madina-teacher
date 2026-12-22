@@ -12,6 +12,16 @@ alter table public.teacher_subscriptions add column if not exists contact_phone 
 
 -- ------------------------------------------------------- 2) keep one pending
 -- Remove duplicate pending requests per teacher, keeping the newest one.
+-- Print how many rows will be removed BEFORE removing them.
+select 'pending duplicates to remove' as check, count(*)::text as n
+  from (
+    select id, row_number() over (partition by teacher_id order by created_at desc, id desc) as rn
+      from public.teacher_subscriptions where status = 'pending'
+  ) t where t.rn > 1;
+
+select 'pending kept (one per teacher)' as check, count(*)::text as n
+  from public.teacher_subscriptions where status = 'pending';
+
 with ranked as (
   select id,
          row_number() over (partition by teacher_id order by created_at desc, id desc) as rn
