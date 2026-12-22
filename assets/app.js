@@ -558,6 +558,33 @@ SCREENS.space = async (host) => {
     { label: 'الإجمالي التقديري', render: r => kb(r.total_bytes) }
   ], rows, 'مفيش معلمين لسه.');
   host.appendChild(c);
+  const sb = Number((tot && tot.storage_bytes) || 0);
+  const slim = Number((tot && tot.storage_limit_bytes) || 1073741824);
+  const spct = slim ? Math.min(100, Math.round(100 * sb / slim)) : 0;
+  const c2 = card('ملفات الغلاف (Storage)');
+  const b2 = el('div', 'planbox');
+  b2.appendChild(el('div', 'planname', kb(sb) + ' من ' + kb(slim)));
+  const bar2 = el('div');
+  bar2.style.cssText = 'height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:8px';
+  const fill2 = el('div');
+  fill2.style.cssText = 'height:100%;width:' + spct + '%;background:' + (spct > 80 ? '#d9534f' : '#d4af37');
+  bar2.appendChild(fill2); b2.appendChild(bar2);
+  b2.appendChild(el('div', 'sub', num(tot && tot.storage_objects) + ' ملف · ' + spct + '% من ١ جيجا · الغلاف الواحد بيتصغّر لحد ٣٠٠ كيلو'));
+  c2.appendChild(b2);
+  const bk = (tot && tot.storage_buckets) || [];
+  if (bk.length) {
+    const t2 = el('div'); t2.style.marginTop = '10px'; c2.appendChild(t2);
+    table(t2, [
+      { label: 'المسار', render: r => String(r.bucket || '—') },
+      { label: 'ملفات', render: r => String(num(r.objects)) },
+      { label: 'الحجم', render: r => kb(r.bytes) }
+    ], bk, 'مفيش ملفات.');
+  }
+  host.appendChild(c2);
+  const sum = el('div', 'sub');
+  sum.style.marginTop = '10px';
+  sum.textContent = 'الإجمالي المستخدم: ' + kb(tot && tot.total_used_bytes) + ' (قاعدة البيانات + الملفات).';
+  host.appendChild(sum);
 };
 
 SCREENS.settings = async (host) => {
