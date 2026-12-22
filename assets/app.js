@@ -748,8 +748,13 @@ SCREENS['t-classes'] = async (host) => {
       const go2 = btn('إنشاء', '', async () => {
         try {
           const res = await rpc('create_class', { p_name: (i.value || '').trim() });
+          let made = 0;
+          try {
+            const g = await rpc('teacher_generate_codes', { p_class_id: res.class_id, p_count: 25 });
+            made = (g && g.count) || 0;
+          } catch (e) { made = 0; }
           closeModal();
-          toast('اتعمل الفصل · الكود ' + (res && res.code ? res.code : ''));
+          toast('اتعمل الفصل · الكود ' + (res && res.code ? res.code : '') + (made ? ' · اتولّد ' + made + ' كود طالب' : ''));
           await go('t-classes');
         } catch (e) { showErr($('err-app'), errText(e)); }
       });
@@ -766,7 +771,62 @@ SCREENS['t-classes'] = async (host) => {
     { label: '', render: r => btn('الطلاب', 'sec', () => { S.cache.class = r.class_id; go('t-students'); }) }
   ], rows, 'مفيش فصول لسه — اعمل أول فصل.');
   host.appendChild(c);
+
+  for (const r of (rows || [])) {
+    let codes = [];
+    try { codes = await rpc('teacher_class_codes', { p_class_id: r.class_id }); } catch (e) { codes = []; }
+    const head = el('div', 'row');
+    head.appendChild(btn('نسخ الأكواد', 'sec', () => copyCodes(codes)));
+    head.appendChild(btn('ولّد ٢٥ كود كمان', '', async () => {
+      if (!confirm('يتولّد ٢٥ كود جديد للفصل «' + r.name + '»؟')) return;
+      try { const g = await rpc('teacher_generate_codes', { p_class_id: r.class_id, p_count: 25 }); toast('اتولّد ' + ((g && g.count) || 0) + ' كود'); await go('t-classes'); }
+      catch (e) { showErr($('err-app'), errText(e)); }
+    }));
+    const cc = card('أكواد «' + r.name + '» · كود الفصل ' + r.code + ' · ' + codes.length + ' كود', head);
+    const bb = el('div'); bb.style.marginTop = '6px'; cc.appendChild(bb);
+    table(bb, [
+      { label: 'الكود', cls: 'mono', render: x => x.code },
+      { label: 'الاسم', render: x => x.student_name || '—' },
+      { label: 'الحالة', render: x => x.used ? pill('مستخدم', 'ok') : pill('متاح') },
+      { label: 'آخر دخول', render: x => x.last_seen ? fmtDate(x.last_seen) : '—' },
+      { label: '', cls: 'acts', render: x => btn('تسمية', 'sec', () => renameStudent(x, r)) }
+    ], codes, 'مفيش أكواد لسه — دوس «ولّد ٢٥ كود كمان».');
+    host.appendChild(cc);
+  }
 };
+
+function copyCodes(codes) {
+  const txt = (codes || []).map(x => x.code).join('\n');
+  const done = () => toast('اتنسخ ' + (codes || []).length + ' كود');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done).catch(() => fallbackCopy(txt, done));
+  } else { fallbackCopy(txt, done); }
+}
+function fallbackCopy(txt, done) {
+  const ta = el('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (e) { showErr($('err-app'), 'مش قادر أنسخ — انسخ من الجدول.'); }
+  document.body.removeChild(ta);
+}
+function renameStudent(x, r) {
+  modal('اسم الطالب · ' + x.code, (body) => {
+    body.appendChild(el('p', 'sub', 'كود الطالب في فصل «' + r.name + '». الاسم بيظهر للمعلم في التقارير.'));
+    const f = el('div', 'field'); f.appendChild(el('label', null, 'اسم الطالب'));
+    const i = el('input'); i.type = 'text'; i.value = x.student_name || ''; f.appendChild(i);
+    body.appendChild(f);
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    body.appendChild(btn('حفظ', '', async (ev) => {
+      const b = ev.target; showErr(err, '');
+      const v = (i.value || '').trim();
+      if (v.length < 2) { showErr(err, 'اكتب الاسم (حرفين على الأقل).'); return; }
+      b.disabled = true;
+      try {
+        await rpc('teacher_set_student_name', { p_student_id: x.student_id, p_name: v });
+        closeModal(); toast('اتحفظ الاسم'); await go('t-classes');
+      } catch (e) { showErr(err, errText(e)); b.disabled = false; }
+    }));
+  });
+}
 
 SCREENS['t-students'] = async (host) => {
   const classes = await rpc('list_classes');
