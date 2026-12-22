@@ -52,22 +52,3 @@
   .main{padding:14px 14px 70px}
   .only-mobile{display:inline-flex}
 }
-
-/* ===== معاينة غلاف الكتاب (نفس شكل اللعبة: كعب + غطا + ورق + ظل) ===== */
-.pbook{position:relative;display:flex;direction:rtl;width:66px;aspect-ratio:2/3;
-  background:none;border:0;gap:0;padding:0;
-  clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%);
-  filter:drop-shadow(2px 2px 0 #00000066)}
-.pbook .pb-spine{flex:0 0 8px;background:#0f766e;filter:brightness(.5);
-  border-right:2px solid #00000080;border-left:1px solid #00000090}
-.pbook .pb-cover{position:relative;flex:1 1 auto;min-width:0;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:4px;padding:6px 3px;background:#0f766e;overflow:hidden}
-.pbook .pb-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.pbook .pb-ico{color:#f3d98b;font-size:15px;line-height:1}
-.pbook .pb-name{font-size:8px;font-weight:700;color:#f6e8c9;text-align:center;line-height:1.2;
-  max-height:2.4em;overflow:hidden;word-break:break-word}
-.pbook .pb-edge{flex:0 0 5px;background:#e6ddc6;
-  border-left:2px solid #00000060;border-top:2px solid #00000060;border-bottom:2px solid #00000060}
-.pbook.lg{width:150px}
-.pbook.lg .pb-name{font-size:11px}
-.pbook.lg .pb-ico{font-size:26px}
