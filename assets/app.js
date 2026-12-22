@@ -229,6 +229,7 @@ const ADMIN_NAV = [
   ['students', 'الطلاب'],
   ['classes', 'الفصول'],
   ['plans', 'الباقات'],
+  ['settings', 'الإعدادات'],
   ['docs', 'المنهج'],
   ['books', 'الكتب'],
   ['teachers', 'المعلمون'],
@@ -260,7 +261,7 @@ function buildNav() {
 const TITLES = {
   overview: 'نظرة عامة', students: 'الطلاب', classes: 'الفصول', docs: 'المنهج',
   books: 'الكتب', teachers: 'المعلمون', schools: 'المدارس', stats: 'الإحصائيات',
-  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات',
+  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات', 'settings': 'الإعدادات',
   't-curriculum': 'المنهج'
 };
 
@@ -436,6 +437,64 @@ function planForm(p) {
   });
 }
 
+function moveStudent(r) {
+  modal('نقل الطالب · ' + (r.display_name || ''), (body) => {
+    body.appendChild(el('p', 'sub', 'الفصل الحالي: ' + (r.class_name || '—') + ' · ' + (r.class_code || '')));
+    body.appendChild(el('p', 'sub', 'بيانات الطالب كلها هتنتقل معاه. مفيش حاجة هتتمسح.'));
+    const sel = el('select'); sel.style.padding = '10px';
+    const err = el('div', 'err'); err.hidden = true;
+    field(body, 'الفصل الجديد', sel);
+    rpc('admin_classes_list').then((rows) => {
+      (rows || []).filter(c => c.class_id !== r.class_id).forEach(c => {
+        const o = el('option', null, c.name + ' · ' + c.code + (c.teacher_name ? ' · ' + c.teacher_name : ''));
+        o.value = c.class_id; sel.appendChild(o);
+      });
+    }).catch((e) => showErr(err, errText(e)));
+    body.appendChild(err);
+    body.appendChild(btn('انقل الطالب', '', async (ev) => {
+      const b = ev.target; showErr(err, '');
+      if (!sel.value) { showErr(err, 'اختار الفصل الجديد.'); return; }
+      b.disabled = true;
+      try {
+        const res = await rpc('admin_move_student', { p_student_id: r.student_id, p_to_class_id: sel.value });
+        closeModal(); toast('اتنقل لـ' + (res.to_class_name || 'الفصل الجديد')); await go('students');
+      } catch (e) {
+        const t = errText(e);
+        const m = t.match(/class_full:?(\d*)/);
+        showErr(err, m ? ('الفصل الجديد مليان (' + (m[1] || '') + ' طالب).') : (t === 'same_teacher' ? 'الفصل ده لنفس المعلم — اختار فصل معلم تاني.' : t));
+        b.disabled = false;
+      }
+    }));
+  });
+}
+
+SCREENS.settings = async (host) => {
+  const s = await rpc('admin_settings_get');
+  host.innerHTML = '';
+  const c = card('حدود عامة');
+  const rows = [
+    ['max_classes_per_teacher', 'أقصى عدد فصول للمعلم', '٠ = بلا حد'],
+    ['max_students_per_class', 'أقصى عدد طلاب في الفصل', ''],
+    ['codes_per_class', 'عدد الأكواد المتولّدة لكل فصل جديد', '']
+  ];
+  rows.forEach(([key, label, hint]) => {
+    const f = el('div', 'field');
+    f.appendChild(el('label', null, label));
+    const i = input('number', s[key]);
+    i.style.width = '120px';
+    f.appendChild(i);
+    if (hint) f.appendChild(el('p', 'sub', hint));
+    f.appendChild(btn('حفظ', 'sec', async (ev) => {
+      const b = ev.target; b.disabled = true;
+      try { await rpc('admin_settings_set', { p_key: key, p_value: Number(i.value || 0) }); toast('اتحفظ'); }
+      catch (e) { toast(errText(e), true); }
+      b.disabled = false;
+    }));
+    c.appendChild(f);
+  });
+  host.appendChild(c);
+};
+
 SCREENS.students = async (host) => {
   const rows = await rpc('admin_students_list');
   host.innerHTML = '';
@@ -450,7 +509,8 @@ SCREENS.students = async (host) => {
     { label: 'دقة', render: r => (r.attempts ? Math.round(100 * num(r.correct) / num(r.attempts)) + '%' : '—') },
     { label: 'الموبايل', cls: 'mono', render: r => r.phone || '—' },
     { label: 'الجهاز', render: r => r.device_bound ? pill('مربوط', 'ok') : pill('مش مربوط') },
-    { label: 'آخر ظهور', render: r => fmtDate(r.last_seen) }
+    { label: 'آخر ظهور', render: r => fmtDate(r.last_seen) },
+    { label: 'أوامر', cls: 'acts', render: r => btn('نقل الطالب', 'sec', () => moveStudent(r)) }
   ], rows, 'مفيش طلبة لسه.');
   host.appendChild(c);
 };
