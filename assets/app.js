@@ -1176,24 +1176,44 @@ async function enterApp() {
   await go(S.screen && navItems().some(([id]) => id === S.screen) ? S.screen : first);
 }
 
+function setLoginRole(role) {
+  S.loginRole = role;
+  const t = $('role-teacher'), a = $('role-admin');
+  if (t && a) {
+    t.className = 'btn' + (role === 'teacher' ? '' : ' quiet');
+    a.className = 'btn' + (role === 'admin' ? '' : ' quiet');
+  }
+  const lab = $('login-id-label'), inp = $('login-email');
+  if (lab) lab.textContent = role === 'admin' ? 'الإيميل' : 'كود المعلم (TCH-…)';
+  if (inp) { inp.placeholder = role === 'admin' ? 'name@example.com' : 'TCH-XXXXX'; inp.value = ''; }
+  showErr($('login-err'), '');
+}
+S.loginRole = 'teacher';
+if ($('role-teacher')) $('role-teacher').onclick = () => setLoginRole('teacher');
+if ($('role-admin')) $('role-admin').onclick = () => setLoginRole('admin');
+setLoginRole('teacher');
+
 $('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   showErr($('login-err'), '');
   const b = $('btn-login'); b.disabled = true; b.textContent = 'بندخل...';
   try {
     const idRaw = $('login-email').value.trim();
-    if (/^TCH-/i.test(idRaw)) {
-      // دخول المعلم بكوده TCH-XXXXX (مش إيميل)
-      const res = await apiCall('/login', { id: idRaw.toUpperCase(), password: $('login-pass').value });
-      if (!res || !res.session || !res.session.access_token) throw new Error('bad_login');
-      const { error } = await S.sb.auth.setSession({ access_token: res.session.access_token, refresh_token: res.session.refresh_token });
-      if (error) throw error;
-    } else {
+    if (S.loginRole === 'admin') {
       const { error } = await S.sb.auth.signInWithPassword({ email: idRaw, password: $('login-pass').value });
-      if (error) throw error;
+      if (error) throw new Error('bad_credentials');
+    } else {
+      if (!/^TCH-/i.test(idRaw)) throw new Error('bad_uid_format');
+      const res = await apiCall('/login', { id: idRaw.toUpperCase(), password: $('login-pass').value });
+      if (!res || !res.session || !res.session.access_token) throw new Error('bad_credentials');
+      const { error } = await S.sb.auth.setSession({ access_token: res.session.access_token, refresh_token: res.session.refresh_token });
+      if (error) throw new Error('bad_credentials');
     }
   } catch (e) {
-    showErr($('login-err'), 'الإيميل أو كلمة السر غلط.');
+    const msg = String((e && e.message) || e);
+    showErr($('login-err'), msg === 'bad_uid_format'
+      ? 'اكتب كود المعلم بالشكل TCH-XXXXX، أو اختار «موظف» لو بتدخل بإيميل.'
+      : (S.loginRole === 'admin' ? 'الإيميل أو كلمة السر غلط.' : 'الكود أو كلمة السر غلط.'));
   }
   b.disabled = false; b.textContent = 'دخول';
 });
