@@ -444,6 +444,33 @@ function planForm(p) {
   });
 }
 
+function deleteStudent(r) {
+  if (!confirm('حذف الطالب «' + (r.display_name || '') + '»؟ تقدّمه هيتشال من القوائم والكود بتاعه يبطّل شغال.')) return;
+  rpc('admin_delete_student', { p_student_id: r.student_id })
+    .then(() => { toast('اتمسح الطالب'); return go('students'); })
+    .catch((e) => toast(errText(e), true));
+}
+
+function deleteClass(r) {
+  if (!confirm('حذف فصل «' + r.name + '» (كود ' + r.code + ')؟')) return;
+  rpc('admin_delete_class', { p_class_id: r.class_id, p_force: false })
+    .then(() => { toast('اتمسح الفصل'); return go('classes'); })
+    .catch((e) => {
+      const t = errText(e);
+      const m = t.match(/class_not_empty:?(\d*)/);
+      if (m) {
+        const n = m[1] || '';
+        if (confirm('الفصل فيه ' + n + ' طالب. حذف الفصل هيمسح الطلبة كلهم معاه. متأكد؟')) {
+          rpc('admin_delete_class', { p_class_id: r.class_id, p_force: true })
+            .then(() => { toast('اتمسح الفصل وطلابه'); return go('classes'); })
+            .catch((e2) => toast(errText(e2), true));
+        }
+        return;
+      }
+      toast(t, true);
+    });
+}
+
 function moveStudent(r) {
   modal('نقل الطالب · ' + (r.display_name || ''), (body) => {
     body.appendChild(el('p', 'sub', 'الفصل الحالي: ' + (r.class_name || '—') + ' · ' + (r.class_code || '')));
@@ -554,7 +581,12 @@ SCREENS.students = async (host) => {
     { label: 'الموبايل', cls: 'mono', render: r => r.phone || '—' },
     { label: 'الجهاز', render: r => r.device_bound ? pill('مربوط', 'ok') : pill('مش مربوط') },
     { label: 'آخر ظهور', render: r => fmtDate(r.last_seen) },
-    { label: 'أوامر', cls: 'acts', render: r => btn('نقل الطالب', 'sec', () => moveStudent(r)) }
+    { label: 'أوامر', cls: 'acts', render: r => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('نقل الطالب', 'sec', () => moveStudent(r)));
+        w.appendChild(btn('حذف', 'danger', () => deleteStudent(r)));
+        return w;
+      } }
   ], rows, 'مفيش طلبة لسه.');
   host.appendChild(c);
 };
@@ -590,11 +622,16 @@ SCREENS.classes = async (host) => {
     { label: 'متاح', render: r => String(stats(r.class_id).free) },
     { label: 'محاولات', render: r => String(num(r.attempts)) },
     { label: 'اتعمل', render: r => fmtDate(r.created_at) },
-    { label: '', cls: 'acts', render: r => btn('كروت', 'sec', () => printCards({
-        className: r.name, classCode: r.code,
-        teacherName: r.teacher_name || '', schoolName: r.school_name || '',
-        codes: codeMap[r.class_id] || []
-      })) }
+    { label: '', cls: 'acts', render: r => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('كروت', 'sec', () => printCards({
+          className: r.name, classCode: r.code,
+          teacherName: r.teacher_name || '', schoolName: r.school_name || '',
+          codes: codeMap[r.class_id] || []
+        })));
+        w.appendChild(btn('حذف', 'danger', () => deleteClass(r)));
+        return w;
+      } }
   ], rows, 'مفيش فصول لسه.');
   host.appendChild(c);
 };
