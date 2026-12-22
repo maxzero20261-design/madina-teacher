@@ -299,7 +299,12 @@ SCREENS.classes = async (host) => {
     { label: 'مستخدم', render: r => String(stats(r.class_id).used) },
     { label: 'متاح', render: r => String(stats(r.class_id).free) },
     { label: 'محاولات', render: r => String(num(r.attempts)) },
-    { label: 'اتعمل', render: r => fmtDate(r.created_at) }
+    { label: 'اتعمل', render: r => fmtDate(r.created_at) },
+    { label: '', cls: 'acts', render: r => btn('كروت', 'sec', () => printCards({
+        className: r.name, classCode: r.code,
+        teacherName: r.teacher_name || '', schoolName: r.school_name || '',
+        codes: codeMap[r.class_id] || []
+      })) }
   ], rows, 'مفيش فصول لسه.');
   host.appendChild(c);
 };
@@ -824,6 +829,11 @@ SCREENS['t-home'] = async (host) => {
 
 SCREENS['t-classes'] = async (host) => {
   const rows = await rpc('list_classes');
+  try { S.me = await rpc('teacher_me'); } catch (e) { S.me = null; }
+  let plan = null;
+  try { plan = await rpc('teacher_my_plan'); } catch (e) { plan = null; }
+  const classLimit = (plan && plan.plan && typeof plan.plan.max_classes === 'number') ? plan.plan.max_classes : null;
+  const atLimit = classLimit !== null && (rows || []).length >= classLimit;
   const codeMap = {};
   await Promise.all((rows || []).map(async (r) => {
     try { codeMap[r.class_id] = await rpc('teacher_class_codes', { p_class_id: r.class_id }); }
@@ -836,6 +846,7 @@ SCREENS['t-classes'] = async (host) => {
   };
   host.innerHTML = '';
   const add = btn('فصل جديد', '', async () => {
+    if (atLimit) return;
     modal('فصل جديد', (body) => {
       const f = el('div', 'field');
       f.appendChild(el('label', null, 'اسم الفصل'));
@@ -846,7 +857,7 @@ SCREENS['t-classes'] = async (host) => {
           const res = await rpc('create_class', { p_name: (i.value || '').trim() });
           let made = 0;
           try {
-            const g = await rpc('teacher_generate_codes', { p_class_id: res.class_id, p_count: 25 });
+            const g = await rpc('teacher_generate_codes', { p_class_id: res.class_id, p_count: 30 });
             made = (g && g.count) || 0;
           } catch (e) { made = 0; }
           closeModal();
@@ -863,7 +874,13 @@ SCREENS['t-classes'] = async (host) => {
   const sumRow = el('div', 'stat-grid');
   [['إجمالي الأكواد', tot.total], ['مستخدم', tot.used], ['متاح', tot.free]]
     .forEach(([k, v]) => sumRow.appendChild(statBox(k, v)));
-  const c = card('فصولي', add);
+  const headRow = el('div', 'row');
+  headRow.appendChild(add);
+  if (atLimit) {
+    add.disabled = true;
+    headRow.appendChild(el('span', 'sub', 'وصلت لحد فصول باقتك (' + classLimit + ' فصل) — رقّي الباقة عشان تفتح فصول أكتر.'));
+  }
+  const c = card('فصولي', headRow);
   c.appendChild(sumRow);
   const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
   table(box, [
@@ -880,21 +897,22 @@ SCREENS['t-classes'] = async (host) => {
     const codes = codeMap[r.class_id] || [];
     const head = el('div', 'row');
     head.appendChild(btn('نسخ الأكواد', 'sec', () => copyCodes(codes)));
-    head.appendChild(btn('ولّد ٢٥ كود كمان', '', async () => {
-      if (!confirm('يتولّد ٢٥ كود جديد للفصل «' + r.name + '»؟')) return;
-      try { const g = await rpc('teacher_generate_codes', { p_class_id: r.class_id, p_count: 25 }); toast('اتولّد ' + ((g && g.count) || 0) + ' كود'); await go('t-classes'); }
-      catch (e) { showErr($('err-app'), errText(e)); }
-    }));
+    head.appendChild(btn('طباعة كروت', 'sec', () => printCards({
+      className: r.name, classCode: r.code,
+      teacherName: (S.who && S.who.teacher_name) || '',
+      schoolName: (S.me && S.me.school) || '',
+      codes: codes
+    })));
     const cc = card('أكواد «' + r.name + '» · كود الفصل ' + r.code + ' · ' + codes.length + ' كود', head);
     const bb = el('div'); bb.style.marginTop = '6px'; cc.appendChild(bb);
-    if (!codes.length) cc.appendChild(el('p', 'sub', 'مفيش أكواد في الفصل ده لسه — اضغط «ولّد ٢٥ كود كمان».'));
+    if (!codes.length) cc.appendChild(el('p', 'sub', 'مفيش أكواد في الفصل ده لسه — الأكواد بتتولّد تلقائيًا مع إنشاء الفصل.'));
     table(bb, [
       { label: 'الكود', cls: 'mono', render: x => x.code },
       { label: 'الاسم', render: x => x.student_name || '—' },
       { label: 'الحالة', render: x => x.used ? pill('مستخدم', 'ok') : pill('متاح') },
       { label: 'آخر دخول', render: x => x.last_seen ? fmtDate(x.last_seen) : '—' },
       { label: '', cls: 'acts', render: x => btn('تسمية', 'sec', () => renameStudent(x, r)) }
-    ], codes, 'مفيش أكواد لسه — دوس «ولّد ٢٥ كود كمان».');
+    ], codes, 'مفيش أكواد لسه — الأكواد بتتولّد تلقائيًا مع إنشاء الفصل.');
     host.appendChild(cc);
   }
 };
@@ -1248,6 +1266,46 @@ function missionForm(m, missions) {
       catch (e) { showErr(err, errText(e)); b.disabled = false; }
     }));
   });
+}
+
+/* ============================== طباعة كروت الأكواد ============================== */
+function printCards(opts) {
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cards = (opts.codes || []).map(c => {
+    const used = !!c.used;
+    return '<div class="card' + (used ? ' used' : '') + '">'
+      + '<div class="code">' + esc(c.code) + '</div>'
+      + '<div class="meta">' + esc(opts.className) + ' · ' + esc(opts.classCode) + '</div>'
+      + (opts.schoolName ? '<div class="meta">' + esc(opts.schoolName) + '</div>' : '')
+      + '<div class="meta">' + esc(opts.teacherName || '') + '</div>'
+      + (used ? '<div class="stamp">مستخدم</div>' : '')
+      + '</div>';
+  }).join('');
+  const html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
+    + '<title>كروت أكواد ' + esc(opts.className) + '</title><style>'
+    + '@page{size:A4;margin:8mm}'
+    + '*{box-sizing:border-box}'
+    + 'html,body{background:#fff;color:#000;margin:0;padding:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif}'
+    + '.bar{padding:6mm 8mm 3mm;display:flex;gap:12px;align-items:center;justify-content:space-between}'
+    + '.bar h1{font-size:14pt;margin:0}'
+    + '.bar label{font-size:10pt}'
+    + '.bar button{font:inherit;padding:8px 18px;border:1px solid #000;background:#fff;color:#000;border-radius:6px;cursor:pointer}'
+    + '.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:3mm;padding:0 8mm 6mm}'
+    + '.card{border:1px dashed #000;border-radius:3mm;padding:2mm 1.5mm;text-align:center;min-height:30mm;display:flex;flex-direction:column;justify-content:center;gap:1mm;position:relative;break-inside:avoid}'
+    + '.card .code{font-size:14pt;font-weight:800;letter-spacing:1px;direction:ltr}'
+    + '.card .meta{font-size:6.5pt;line-height:1.25}'
+    + '.card.used{border-style:solid;color:#666;display:none}'
+    + 'body.show-used .card.used{display:flex}'
+    + '.card .stamp{font-size:7pt;font-weight:700}'
+    + '@media print{.bar button{display:none}.bar{padding-bottom:2mm}}'
+    + '</style></head><body>'
+    + '<div class="bar"><h1>كروت أكواد — ' + esc(opts.className) + ' · ' + esc(opts.classCode) + '</h1>'
+    + '<label><input type="checkbox" onchange="document.body.classList.toggle(\'show-used\',this.checked)"> إظهار الأكواد المستخدمة</label>'
+    + '<button onclick="window.print()">طباعة</button></div>'
+    + '<div class="grid">' + cards + '</div></body></html>';
+  const w = window.open('', '_blank');
+  if (!w) { toast('المتصفح منع فتح نافذة الطباعة'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
 }
 
 /* ============================== الإقلاع ============================== */
