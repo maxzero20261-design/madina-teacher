@@ -1,0 +1,1146 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>مدينة العلم — لوحة المعلم</title>
+<style>
+  :root{
+    --ink:#16323f; --muted:#5f727a; --line:#e3e9ea; --bg:#f5f7f7; --card:#fff;
+    --accent:#0e7c66; --accent-2:#0b5c4d; --soft:#eef7f4; --warn:#b3261e; --gold:#a97b0a;
+    --shadow:0 1px 2px rgba(16,40,50,.06), 0 8px 24px rgba(16,40,50,.06);
+    --r:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink); font-size:15px; line-height:1.6;
+    font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;font-size:inherit;cursor:pointer}
+  button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+  input,select{font-family:inherit;font-size:inherit}
+  a{color:var(--accent)}
+  .mono{font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace}
+  [hidden]{display:none !important}
+
+  /* ---------- الشريط العلوي ---------- */
+  .bar{
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:14px 22px;background:#fff;border-bottom:1px solid var(--line);
+    position:sticky;top:0;z-index:20;
+  }
+  .brand{display:flex;align-items:baseline;gap:10px;font-weight:800;font-size:17px}
+  .brand span{font-weight:500;font-size:13.5px;color:var(--muted)}
+  .who{display:flex;align-items:center;gap:12px;font-size:13.5px;color:var(--muted)}
+  .who b{color:var(--ink);font-weight:600}
+
+  /* ---------- عناصر عامة ---------- */
+  .btn{
+    border:0;border-radius:11px;padding:10px 16px;font-weight:600;
+    background:var(--accent);color:#fff;transition:background .15s;
+  }
+  .btn:hover{background:var(--accent-2)}
+  .btn:disabled{opacity:.55;cursor:default}
+  .btn.ghost{background:var(--soft);color:var(--accent-2)}
+  .btn.ghost:hover{background:#e2f0ec}
+  .btn.quiet{background:transparent;color:var(--muted);border:1px solid var(--line)}
+  .btn.quiet:hover{background:#fff;color:var(--ink)}
+  .btn.sm{padding:7px 12px;font-size:13.5px;border-radius:9px}
+  .btn.danger{background:#fdecea;color:var(--warn)}
+  .btn.danger:hover{background:#fbdad6}
+  .field{display:block;margin-bottom:14px}
+  .field label{display:block;font-size:13px;font-weight:600;color:#3d545d;margin-bottom:6px}
+  .field input,.field select{
+    width:100%;padding:11px 12px;border:1.5px solid #d5dee0;border-radius:11px;
+    background:#fbfcfc;color:var(--ink);
+  }
+  .field input:focus,.field select:focus{outline:none;border-color:var(--accent);background:#fff}
+  .field .hint{font-size:12.5px;color:var(--muted);margin-top:5px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+  .pad{padding:20px}
+  .center{max-width:520px;margin:6vh auto;padding:0 20px}
+  .h1{font-size:22px;font-weight:800;margin:0 0 6px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 20px}
+  .err{
+    background:#fdecea;color:var(--warn);border-radius:11px;padding:10px 13px;
+    font-size:13.5px;margin-bottom:14px;line-height:1.55
+  }
+  .okbox{background:var(--soft);color:var(--accent-2);border-radius:11px;padding:10px 13px;font-size:13.5px}
+  .note{font-size:12.5px;color:var(--muted);line-height:1.65}
+
+  /* ---------- شاشة الإعداد ---------- */
+  .steps{counter-reset:s;margin:0 0 18px;padding:0;list-style:none}
+  .steps li{counter-increment:s;display:flex;gap:9px;align-items:flex-start;margin-bottom:8px;font-size:13.5px;color:#3d545d;line-height:1.55}
+  .steps li:before{
+    content:counter(s);flex:0 0 auto;width:21px;height:21px;border-radius:50%;margin-top:1px;
+    background:var(--soft);color:var(--accent-2);font-size:12px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+  }
+
+  /* ---------- التطبيق ---------- */
+  .app{display:grid;grid-template-columns:290px 1fr;gap:22px;padding:22px;max-width:1280px;margin:0 auto;align-items:start}
+  @media(max-width:860px){.app{grid-template-columns:1fr;padding:14px;gap:14px}}
+  .side{display:flex;flex-direction:column;gap:14px;position:sticky;top:78px}
+  @media(max-width:860px){.side{position:static}}
+  .side h2{font-size:13px;font-weight:700;color:var(--muted);margin:0 0 10px;letter-spacing:.02em}
+  .clist{display:flex;flex-direction:column;gap:8px}
+  .crow{
+    text-align:right;background:#fff;border:1.5px solid var(--line);border-radius:12px;
+    padding:11px 13px;width:100%;display:block;transition:border-color .15s,background .15s;
+  }
+  .crow:hover{border-color:#bcd6ce}
+  .crow.on{border-color:var(--accent);background:var(--soft)}
+  .crow .nm{font-weight:700;font-size:14.5px;display:block;margin-bottom:3px}
+  .crow .mt{font-size:12.5px;color:var(--muted);display:flex;gap:9px;align-items:center}
+  .code-pill{
+    font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em;font-weight:700;
+    background:#eef1f2;border-radius:6px;padding:1px 6px;color:#3d545d;font-size:12px;direction:ltr
+  }
+  .empty{
+    text-align:center;color:var(--muted);font-size:13.5px;padding:26px 14px;
+    border:1.5px dashed #d5dee0;border-radius:12px;line-height:1.7
+  }
+
+  .chead{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:space-between;margin-bottom:18px}
+  .chead h1{font-size:21px;font-weight:800;margin:0 0 4px}
+  .chead .met{font-size:13px;color:var(--muted)}
+  .joincode{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+  .joincode .lbl{font-size:12px;color:var(--muted);font-weight:600}
+  .joincode .big{
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:27px;font-weight:800;
+    letter-spacing:.2em;color:var(--accent-2);background:var(--soft);border:1.5px dashed #9ecfc3;
+    border-radius:12px;padding:6px 14px;direction:ltr;
+  }
+  .joincode .row{display:flex;gap:8px;flex-wrap:wrap}
+
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+  @media(max-width:620px){.stats{grid-template-columns:1fr}}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px 15px}
+  .stat .k{font-size:12.5px;color:var(--muted);margin-bottom:3px}
+  .stat .v{font-size:22px;font-weight:800;letter-spacing:-.01em}
+  .stat .v small{font-size:13px;font-weight:600;color:var(--muted)}
+
+  .tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:0}
+  .tab{
+    background:none;border:0;border-bottom:2.5px solid transparent;padding:10px 14px;
+    font-weight:600;color:var(--muted);font-size:14px;margin-bottom:-1px
+  }
+  .tab.on{color:var(--accent-2);border-bottom-color:var(--accent)}
+  .tbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 0 12px}
+  .tbar .note{margin:0}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  thead th{
+    text-align:right;font-size:12px;font-weight:700;color:var(--muted);
+    padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap
+  }
+  tbody td{padding:10px;border-bottom:1px solid #eef2f3;vertical-align:middle}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:#fafcfc}
+  td.num,th.num{text-align:center;font-variant-numeric:tabular-nums}
+  .namecell{font-weight:600}
+  .dim{color:var(--muted);font-size:12.5px}
+  .mbar{display:inline-block;width:56px;height:6px;border-radius:99px;background:#e8eef0;overflow:hidden;vertical-align:middle;margin-inline-start:6px}
+  .mbar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+  .qtext{max-width:420px;line-height:1.5}
+  .qid{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:var(--muted);direction:ltr;display:block}
+  .pill{display:inline-block;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 8px}
+  .pill.hot{background:#fdecea;color:var(--warn)}
+  .pill.warm{background:#fff4e0;color:var(--gold)}
+  .pill.cool{background:var(--soft);color:var(--accent-2)}
+
+  .tblwrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+
+  /* ---------- المودال ---------- */
+  .modal-back{
+    position:fixed;inset:0;background:rgba(12,26,32,.5);display:flex;align-items:center;
+    justify-content:center;padding:18px;z-index:60
+  }
+  .modal{background:#fff;border-radius:18px;max-width:460px;width:100%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.3);max-height:90vh;overflow:auto}
+  .modal h3{margin:0 0 6px;font-size:18px;font-weight:800}
+  .modal .x{position:absolute}
+  .mhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .xbtn{background:none;border:0;font-size:24px;line-height:1;color:#8b9aa0;padding:0 2px}
+  .bigcode{
+    direction:ltr;text-align:center;font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:32px;font-weight:800;letter-spacing:.18em;color:var(--accent-2);
+    background:var(--soft);border:1.5px dashed #9ecfc3;border-radius:14px;padding:15px 8px;
+    margin:14px 0 10px;user-select:all;-webkit-user-select:all
+  }
+  .warnbox{background:#fff7e6;border:1px solid #f0d9a8;color:#7a5a12;border-radius:11px;padding:10px 12px;font-size:13px;line-height:1.6}
+  .modal .actions{display:flex;gap:9px;margin-top:16px}
+  .modal .actions .btn{flex:1}
+  .toast{
+    position:fixed;bottom:18px;inset-inline-start:18px;background:var(--ink);color:#fff;
+    padding:11px 16px;border-radius:11px;font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.25);
+    z-index:80;opacity:0;transform:translateY(8px);transition:opacity .18s,transform .18s;pointer-events:none
+  }
+  .toast.on{opacity:1;transform:translateY(0)}
+  .toast.bad{background:var(--warn)}
+  .spin{display:inline-block;width:15px;height:15px;border:2px solid #cfdadc;border-top-color:var(--accent);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-3px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .loading{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:13.5px;padding:26px 4px}
+  .demo-banner{background:#fff7e6;border-bottom:1px solid #f0d9a8;color:#7a5a12;font-size:13px;padding:8px 22px;text-align:center}
+</style>
+</head>
+<body>
+
+<div id="demo-banner" class="demo-banner" hidden>وضع تجريبي — البيانات دي وهمية ومفيش اتصال بأي قاعدة بيانات.</div>
+
+<header class="bar">
+  <div class="brand">مدينة العلم <span>لوحة المعلم</span></div>
+  <div class="who" id="who"></div>
+</header>
+
+<!-- ============ ١) الإعداد أول مرة ============ -->
+<section id="view-setup" class="center" hidden>
+  <div class="card pad">
+    <h1 class="h1">ربط اللوحة بالمشروع</h1>
+    <p class="sub">مرة واحدة بس. القيمتين دول من مشروع Supabase بتاعك، ومش أسرار (موجودين في صفحة اللعبة نفسها).</p>
+    <ol class="steps">
+      <li><span>افتح <bdi>Project Settings</bdi> وبعدين <bdi>API Keys</bdi></span></li>
+      <li><span>انسخ <bdi>Project URL</bdi> وكمان المفتاح العام (<bdi>Publishable</bdi> أو <bdi>anon</bdi> في المشاريع القديمة)</span></li>
+      <li><span>الصقهم تحت واضغط حفظ</span></li>
+    </ol>
+    <div class="field">
+      <label for="cfg-url">Project URL</label>
+      <input id="cfg-url" class="mono" dir="ltr" placeholder="https://xxxxxxxx.supabase.co" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="cfg-key">المفتاح العام (publishable / anon)</label>
+      <input id="cfg-key" class="mono" dir="ltr" placeholder="sb_publishable_..." autocomplete="off" spellcheck="false">
+      <div class="hint">ده المفتاح العام. مفتاح <b>service_role</b> أو <b>sb_secret</b> ممنوع يتحط هنا نهائيًا.</div>
+    </div>
+    <div class="field">
+      <label for="cfg-game">رابط اللعبة (اختياري)</label>
+      <input id="cfg-game" class="mono" dir="ltr" placeholder="https://example.github.io/madina/index.html" autocomplete="off" spellcheck="false">
+      <div class="hint">لو حطيته، اللوحة بتولّد لينك دخول جاهز لكل فصل (<span class="mono" dir="ltr">?class=CODE</span>).</div>
+    </div>
+    <div id="setup-err" class="err" hidden></div>
+    <button class="btn" id="cfg-save" style="width:100%">حفظ وفحص الاتصال</button>
+    <p class="note" style="margin-top:14px;text-align:center">مش جاهز؟ <a href="?mock=1">شوف اللوحة ببيانات وهمية</a></p>
+  </div>
+</section>
+
+<!-- ============ ٢) تسجيل الدخول ============ -->
+<section id="view-login" class="center" hidden>
+  <div class="card pad" style="text-align:center">
+    <h1 class="h1">تسجيل دخول المعلم</h1>
+    <p class="sub">بإيميل وكلمة سر. الطلبة مالهمش حسابات ومش بيدخلوا هنا.</p>
+    <form id="login-form">
+      <div class="field">
+        <label for="login-email">الإيميل</label>
+        <input id="login-email" class="mono" dir="ltr" type="email" autocomplete="username" spellcheck="false" required>
+      </div>
+      <div class="field">
+        <label for="login-pass">كلمة السر</label>
+        <input id="login-pass" class="mono" dir="ltr" type="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn" id="btn-login" type="submit" style="width:100%;padding:13px">دخول</button>
+    </form>
+    <div id="login-err" class="err" style="margin-top:16px" hidden></div>
+    <p class="note" style="margin-top:18px">الحساب بيتعمل من الإدارة — مفيش تسجيل مفتوح.</p>
+    <p class="note" style="margin-top:10px">
+      <a href="#" id="login-reset">تغيير إعدادات المشروع</a>
+    </p>
+  </div>
+</section>
+
+<!-- ============ ٣) التطبيق ============ -->
+<section id="view-app" hidden>
+  <div class="app">
+    <aside class="side">
+      <div class="card pad" style="padding:16px">
+        <h2>فصولي</h2>
+        <div id="class-list" class="clist"><div class="loading"><span class="spin"></span> بنحمّل...</div></div>
+      </div>
+      <div class="card pad" style="padding:16px">
+        <h2>فصل جديد</h2>
+        <div class="field" style="margin-bottom:10px">
+          <input id="new-class-name" placeholder="مثال: ٢/٣ علوم" maxlength="80">
+        </div>
+        <button class="btn ghost sm" id="btn-new-class" style="width:100%">إنشاء فصل بكود</button>
+        <div id="new-class-err" class="err" style="margin-top:10px" hidden></div>
+      </div>
+    </aside>
+
+    <main id="detail">
+      <div class="card pad">
+        <div class="empty">
+          اختار فصل من القايمة، أو اعمل فصل جديد.<br>
+          كل فصل ليه كود ٦ حروف بتكتبه للطلبة.
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<div id="modal-root"></div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+/* =====================================================================
+   مدينة العلم — لوحة المعلم
+   صفحة واحدة، مفيش build. بتتكلم مع Edge Function اسمها teacher-api.
+   كل الصلاحيات على السيرفر؛ اللوحة مجرد عرض.
+   ===================================================================== */
+
+const CFG_KEY = 'madina-teacher-cfg-v1';
+
+const S = {
+  cfg: null,
+  sb: null,
+  session: null,
+  mock: false,
+  classes: [],
+  currentId: null,
+  students: [],
+  questions: [],
+  tab: 'students',
+  busy: false
+};
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+/* ---------------------------- أدوات ---------------------------- */
+
+function toast(msg, bad) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast on' + (bad ? ' bad' : '');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.className = 'toast'; }, 2600);
+}
+
+function showErr(node, msg) {
+  if (!node) return;
+  node.textContent = msg || '';
+  node.hidden = !msg;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  try {
+    const d = new Date(iso);
+    if (isNaN(d)) return '—';
+    const now = Date.now();
+    const diff = (now - d.getTime()) / 1000;
+    if (diff < 60) return 'دلوقتي';
+    if (diff < 3600) return `قبل ${Math.floor(diff / 60)} د`;
+    if (diff < 86400) return `قبل ${Math.floor(diff / 3600)} س`;
+    if (diff < 86400 * 7) return `قبل ${Math.floor(diff / 86400)} يوم`;
+    return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
+  } catch (e) { return '—'; }
+}
+
+function pct(v) {
+  const n = Number(v);
+  return isFinite(n) ? n.toFixed(1).replace(/\.0$/, '') : '0';
+}
+
+function deriveApiUrl(projectUrl) {
+  const u = String(projectUrl || '').trim().replace(/\/+$/, '');
+  if (!u) return '';
+  if (/\/functions\/v1\/[^/]+$/.test(u)) return u;             // رابط الدالة كامل
+  return u + '/functions/v1/teacher-api';
+}
+
+function loadCfg() {
+  try { return JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); } catch (e) { return null; }
+}
+function saveCfg(cfg) {
+  try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {}
+}
+function clearCfg() {
+  try { localStorage.removeItem(CFG_KEY); } catch (e) {}
+}
+
+/* ---------------------------- API ---------------------------- */
+
+async function api(path, opts = {}) {
+  if (S.mock) return mockApi(path, opts);
+  const token = S.session && S.session.access_token;
+  if (!token) throw new Error('not_signed_in');
+  const res = await fetch(S.cfg.apiUrl + path, {
+    method: opts.method || 'GET',
+    headers: {
+      'content-type': 'application/json',
+      authorization: 'Bearer ' + token
+    },
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  let body = null;
+  try { body = await res.json(); } catch (e) { body = null; }
+  if (!res.ok || (body && body.ok === false)) {
+    const err = new Error((body && body.error) || ('http_' + res.status));
+    err.status = res.status;
+    err.body = body;
+    throw err;
+  }
+  return body;
+}
+
+const ERR_TEXT = {
+  not_signed_in: 'الجلسة انتهت. سجّل دخول تاني.',
+  not_your_class: 'الفصل ده مش بتاعك.',
+  not_your_student: 'الطالب ده مش في فصولك.',
+  missing_class: 'اختار فصل الأول.',
+  schema_missing: 'السكيما مش متشغّلة على المشروع. شغّل schema.sql في SQL Editor.',
+  server_not_configured: 'الواجهة مش مضبوطة على السيرفر (SUPABASE_URL / ANON_KEY).',
+  network: 'النت مش راضي يشتغل. جرّب تاني.'
+};
+function errText(e) {
+  if (!e) return ERR_TEXT.network;
+  if (e.status === 429) return 'محاولات كتير. استنى شوية وجرب تاني.';
+  return ERR_TEXT[e.message] || ('حصل خطأ: ' + (e.message || 'مجهول'));
+}
+
+/* ---------------------------- الإقلاع ---------------------------- */
+
+async function init() {
+  const qs = new URLSearchParams(location.search);
+  S.mock = qs.get('mock') === '1';
+
+  if (S.mock) {
+    $('demo-banner').hidden = false;
+    S.cfg = { apiUrl: 'mock', gameUrl: '' };
+    S.session = { user: { email: 'teacher@demo' } };
+    await enterApp();
+    return;
+  }
+
+  S.cfg = loadCfg();
+  if (!S.cfg || !S.cfg.projectUrl || !S.cfg.anonKey) {
+    show('view-setup');
+    return;
+  }
+  await initSupabase();
+}
+
+function show(id) {
+  ['view-setup', 'view-login', 'view-app'].forEach((v) => { $(v).hidden = v !== id; });
+}
+
+async function initSupabase() {
+  try {
+    const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    S.sb = mod.createClient(S.cfg.projectUrl, S.cfg.anonKey, {
+      auth: { persistSession: true, detectSessionInUrl: true }
+    });
+  } catch (e) {
+    show('view-login');
+    showErr($('login-err'), 'مش قادر أحمّل مكتبة Supabase. اتأكد من النت، أو إن الصفحة مفتوحة على https.');
+    return;
+  }
+
+  S.sb.auth.onAuthStateChange((_evt, session) => {
+    S.session = session;
+    if (session) { enterApp(); } else { show('view-login'); }
+  });
+
+  const { data } = await S.sb.auth.getSession();
+  S.session = data && data.session;
+  if (S.session) await enterApp();
+  else show('view-login');
+}
+
+/* ---------------------------- الدخول ---------------------------- */
+
+$('cfg-save').addEventListener('click', async () => {
+  const projectUrl = $('cfg-url').value.trim();
+  const anonKey = $('cfg-key').value.trim();
+  const gameUrl = $('cfg-game').value.trim();
+  const errBox = $('setup-err');
+  showErr(errBox, '');
+
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(projectUrl)) {
+    showErr(errBox, 'رابط المشروع شكله مش صح. المفروض يبقى زي https://xxxx.supabase.co');
+    return;
+  }
+  if (anonKey.startsWith('sb_secret') || anonKey.includes('service_role')) {
+    showErr(errBox, 'ده مفتاح سري! ممنوع يتحط في صفحة. استخدم anon public key بس.');
+    return;
+  }
+  // المشاريع الجديدة بتطلع publishable key (sb_publishable_...) وهو مش JWT وقصير،
+  // فالفحص القديم (طول ٤٠+) كان بيرفضه. بنقبل النوعين.
+  if (!anonKey.startsWith('sb_publishable_') && anonKey.length < 40) {
+    showErr(errBox, 'المفتاح ده قصير أوي. اتأكد إنك نسخت anon public key (أو publishable key) كامل.');
+    return;
+  }
+
+  const cfg = { projectUrl: projectUrl.replace(/\/+$/, ''), anonKey, gameUrl, apiUrl: deriveApiUrl(projectUrl) };
+  const btn = $('cfg-save');
+  btn.disabled = true;
+  btn.textContent = 'بفحص الاتصال...';
+
+  try {
+    const res = await fetch(cfg.apiUrl + '/health');
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body || body.ok !== true) {
+      throw new Error((body && body.error) || ('http_' + res.status));
+    }
+    saveCfg(cfg);
+    S.cfg = cfg;
+    toast('تمام، المشروع متوصل ✓');
+    await initSupabase();
+  } catch (e) {
+    showErr(errBox,
+      errText(e) + ' — اتأكد كمان إنك نشرت الدالة teacher-api (خطوة ٣ في SETUP.md).');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'حفظ وفحص الاتصال';
+  }
+});
+
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  showErr($('login-err'), '');
+  const email = $('login-email').value.trim();
+  const pass = $('login-pass').value;
+  if (!email || !pass) { showErr($('login-err'), 'اكتب الإيميل وكلمة السر.'); return; }
+  const btn = $('btn-login');
+  btn.disabled = true;
+  btn.textContent = 'بندخل...';
+  try {
+    const { error } = await S.sb.auth.signInWithPassword({ email, password: pass });
+    if (error) throw error;
+  } catch (err) {
+    const m = (err && (err.message || err.error_description)) || String(err);
+    showErr($('login-err'), /invalid/i.test(m) ? 'الإيميل أو كلمة السر غلط.' : m);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'دخول';
+  }
+});
+
+$('login-reset').addEventListener('click', (e) => {
+  e.preventDefault();
+  clearCfg();
+  S.cfg = null;
+  show('view-setup');
+});
+
+/* ---------------------------- التطبيق ---------------------------- */
+
+async function enterApp() {
+  show('view-app');
+  const email = (S.session && S.session.user && S.session.user.email) || (S.mock ? 'teacher@demo' : '');
+  const who = $('who');
+  who.innerHTML = '';
+  if (email) {
+    const b = el('b', null, email);
+    who.appendChild(b);
+  }
+  const out = el('button', 'btn quiet sm', 'خروج');
+  out.addEventListener('click', async () => {
+    if (S.mock) { location.href = location.pathname; return; }
+    await S.sb.auth.signOut();
+    S.session = null;
+    show('view-login');
+  });
+  who.appendChild(out);
+
+  await loadClasses();
+}
+
+async function loadClasses() {
+  const box = $('class-list');
+  box.innerHTML = '';
+  box.appendChild(el('div', 'loading')).appendChild(el('span', 'spin'));
+  box.lastChild.appendChild(document.createTextNode(' بنحمّل...'));
+
+  try {
+    const body = await api('/classes');
+    S.classes = (body && body.classes) || [];
+  } catch (e) {
+    box.innerHTML = '';
+    box.appendChild(el('div', 'err', errText(e)));
+    return;
+  }
+
+  box.innerHTML = '';
+  if (!S.classes.length) {
+    box.appendChild(el('div', 'empty', 'مفيش فصول لسه. اعمل أول فصل من تحت.'));
+    return;
+  }
+  S.classes.forEach((c) => {
+    const b = el('button', 'crow' + (c.class_id === S.currentId ? ' on' : ''));
+    b.type = 'button';
+    b.appendChild(el('span', 'nm', c.name));
+    const mt = el('span', 'mt');
+    mt.appendChild(el('span', 'code-pill', c.code));
+    mt.appendChild(el('span', null, `${c.students} طالب`));
+    b.appendChild(mt);
+    b.addEventListener('click', () => selectClass(c.class_id));
+    box.appendChild(b);
+  });
+
+  if (S.currentId && !S.classes.some((c) => c.class_id === S.currentId)) S.currentId = null;
+  if (!S.currentId && S.classes.length) selectClass(S.classes[0].class_id);
+  else if (S.currentId) renderDetail();
+}
+
+$('btn-new-class').addEventListener('click', async () => {
+  const input = $('new-class-name');
+  const name = input.value.trim();
+  const errBox = $('new-class-err');
+  showErr(errBox, '');
+  if (!name) { showErr(errBox, 'اكتب اسم الفصل الأول.'); return; }
+
+  const btn = $('btn-new-class');
+  btn.disabled = true;
+  btn.textContent = 'بنعمل...';
+  try {
+    const body = await api('/create-class', { method: 'POST', body: { name } });
+    input.value = '';
+    await loadClasses();
+    if (body && body.class && body.class.class_id) {
+      S.currentId = body.class.class_id;
+      await loadClasses();
+      showCodeModal({
+        title: 'الفصل اتعمل',
+        name: body.class.name,
+        code: body.class.code,
+        kind: 'class'
+      });
+    }
+  } catch (e) {
+    showErr(errBox, errText(e));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'إنشاء فصل بكود';
+  }
+});
+
+async function selectClass(id) {
+  S.currentId = id;
+  S.tab = 'students';
+  Array.from(document.querySelectorAll('.crow')).forEach((n, i) => {
+    n.classList.toggle('on', S.classes[i] && S.classes[i].class_id === id);
+  });
+  renderDetail();
+  await Promise.all([loadReport(), loadQuestions()]);
+}
+
+function currentClass() {
+  return S.classes.find((c) => c.class_id === S.currentId) || null;
+}
+
+async function loadReport() {
+  if (!S.currentId) return;
+  const box = $('students-body');
+  try {
+    const body = await api('/report?class_id=' + encodeURIComponent(S.currentId));
+    S.students = (body && body.rows) || [];
+    renderStudents();
+    renderStats();
+  } catch (e) {
+    if (box) box.innerHTML = `<tr><td colspan="6"><div class="err">${errText(e)}</div></td></tr>`;
+  }
+}
+
+async function loadQuestions() {
+  if (!S.currentId) return;
+  try {
+    const body = await api('/questions?class_id=' + encodeURIComponent(S.currentId));
+    S.questions = (body && body.rows) || [];
+    renderQuestions();
+  } catch (e) {
+    const box = $('questions-body');
+    if (box) box.innerHTML = `<tr><td colspan="5"><div class="err">${errText(e)}</div></td></tr>`;
+  }
+}
+
+/* ---------------------------- العرض ---------------------------- */
+
+function renderDetail() {
+  const c = currentClass();
+  const box = $('detail');
+  box.innerHTML = '';
+  if (!c) {
+    const card = el('div', 'card pad');
+    card.appendChild(el('div', 'empty', 'اختار فصل من القايمة، أو اعمل فصل جديد.'));
+    box.appendChild(card);
+    return;
+  }
+
+  // ----- رأس الفصل -----
+  const card = el('div', 'card pad');
+  const head = el('div', 'chead');
+
+  const left = el('div');
+  left.appendChild(el('h1', null, c.name));
+  const met = el('div', 'met', `اتعمل ${fmtDate(c.created_at)} · ${c.students} طالب`);
+  left.appendChild(met);
+  head.appendChild(left);
+
+  const jc = el('div', 'joincode');
+  jc.appendChild(el('div', 'lbl', 'كود الفصل — اكتبه للطلبة'));
+  jc.appendChild(el('div', 'big', c.code));
+  const row = el('div', 'row');
+  const copyCode = el('button', 'btn ghost sm', 'نسخ الكود');
+  copyCode.addEventListener('click', () => copyText(c.code, 'الكود اتنسخ'));
+  row.appendChild(copyCode);
+  if (S.cfg && S.cfg.gameUrl) {
+    const link = S.cfg.gameUrl + (S.cfg.gameUrl.includes('?') ? '&' : '?') + 'class=' + c.code;
+    const copyLink = el('button', 'btn quiet sm', 'نسخ لينك الدخول');
+    copyLink.addEventListener('click', () => copyText(link, 'لينك الدخول اتنسخ'));
+    row.appendChild(copyLink);
+  }
+  const refresh = el('button', 'btn quiet sm', 'تحديث');
+  refresh.addEventListener('click', () => { loadReport(); loadQuestions(); loadClasses(); });
+  row.appendChild(refresh);
+  jc.appendChild(row);
+  head.appendChild(jc);
+  card.appendChild(head);
+
+  // ----- الأرقام -----
+  const stats = el('div', 'stats');
+  stats.appendChild(stat('الطلبة', '—', 'stat-total'));
+  stats.appendChild(stat('متوسط دقة الإجابات', '—', 'stat-acc'));
+  stats.appendChild(stat('دروس متقنة (مختومة)', '—', 'stat-stamped'));
+  card.appendChild(stats);
+
+  // ----- التابات -----
+  const tabs = el('div', 'tabs');
+  [['students', 'الطلبة'], ['questions', 'أضعف الأسئلة']].forEach(([k, label]) => {
+    const t = el('button', 'tab' + (S.tab === k ? ' on' : ''), label);
+    t.type = 'button';
+    t.addEventListener('click', () => { S.tab = k; renderDetail(); });
+    tabs.appendChild(t);
+  });
+  card.appendChild(tabs);
+
+  const tbar = el('div', 'tbar');
+  if (S.tab === 'students') {
+    tbar.appendChild(el('div', 'note', 'الدقة من كل الإجابات. الإتقان = دروس مختومة ÷ دروس بدأها.'));
+    const csv = el('button', 'btn ghost sm', 'تصدير CSV');
+    csv.addEventListener('click', exportCsv);
+    tbar.appendChild(csv);
+  } else {
+    tbar.appendChild(el('div', 'note', 'مرتبة بالأكثر غلط. الأسئلة اللي اتحلت مرة واحدة بس مش بتظهر.'));
+  }
+  card.appendChild(tbar);
+
+  // ----- الجدول -----
+  const wrap = el('div', 'tblwrap');
+  const table = el('table');
+  if (S.tab === 'students') {
+    table.innerHTML = `
+      <thead><tr>
+        <th>الاسم</th><th class="num">آخر ظهور</th><th class="num">محاولات</th>
+        <th class="num">دقة</th><th class="num">إتقان</th><th></th>
+      </tr></thead>
+      <tbody id="students-body"><tr><td colspan="6"><div class="loading"><span class="spin"></span> بنحمّل...</div></td></tr></tbody>`;
+  } else {
+    table.innerHTML = `
+      <thead><tr>
+        <th>السؤال</th><th class="num">محاولات</th><th class="num">غلط</th>
+        <th class="num">نسبة الغلط</th><th class="num">طلبة غلطوا</th>
+      </tr></thead>
+      <tbody id="questions-body"><tr><td colspan="5"><div class="loading"><span class="spin"></span> بنحمّل...</div></td></tr></tbody>`;
+  }
+  wrap.appendChild(table);
+  card.appendChild(wrap);
+  box.appendChild(card);
+
+  renderStats();
+  if (S.tab === 'students') renderStudents(); else renderQuestions();
+}
+
+function stat(k, v, id) {
+  const d = el('div', 'stat');
+  d.appendChild(el('div', 'k', k));
+  const val = el('div', 'v', v);
+  if (id) val.id = id;
+  d.appendChild(val);
+  return d;
+}
+
+function renderStats() {
+  const total = S.students.length;
+  const avgAcc = total ? S.students.reduce((a, s) => a + Number(s.accuracy || 0), 0) / total : 0;
+  const stamped = S.students.reduce((a, s) => a + Number(s.docs_stamped || 0), 0);
+  const set = (id, v) => { const n = $(id); if (n) n.textContent = v; };
+  set('stat-total', String(total));
+  set('stat-acc', pct(avgAcc) + '٪');
+  set('stat-stamped', String(stamped));
+}
+
+function renderStudents() {
+  const body = $('students-body');
+  if (!body) return;
+  body.innerHTML = '';
+  if (!S.students.length) {
+    const tr = el('tr');
+    const td = el('td');
+    td.colSpan = 6;
+    td.appendChild(el('div', 'empty', 'مفيش طلبة في الفصل ده لسه. ابعتلهم كود الفصل.'));
+    tr.appendChild(td);
+    body.appendChild(tr);
+    return;
+  }
+  S.students.forEach((s) => {
+    const tr = el('tr');
+
+    const tdName = el('td', 'namecell', s.display_name || 'طالب');
+    tr.appendChild(tdName);
+
+    tr.appendChild(el('td', 'num dim', fmtDate(s.last_seen)));
+    tr.appendChild(el('td', 'num', String(s.attempts || 0)));
+
+    const acc = Number(s.accuracy || 0);
+    const tdAcc = el('td', 'num');
+    tdAcc.appendChild(document.createTextNode(pct(acc) + '٪'));
+    const bar = el('span', 'mbar');
+    const fill = el('i');
+    fill.style.width = Math.max(0, Math.min(100, acc)) + '%';
+    bar.appendChild(fill);
+    tdAcc.appendChild(bar);
+    tr.appendChild(tdAcc);
+
+    const mst = Number(s.mastery_pct || 0);
+    const tdM = el('td', 'num');
+    tdM.appendChild(document.createTextNode(pct(mst) + '٪'));
+    const mbar = el('span', 'mbar');
+    const mfill = el('i');
+    mfill.style.width = Math.max(0, Math.min(100, mst)) + '%';
+    mfill.style.background = '#a97b0a';
+    mbar.appendChild(mfill);
+    tdM.appendChild(mbar);
+    tr.appendChild(tdM);
+
+    const tdA = el('td');
+    tdA.style.whiteSpace = 'nowrap';
+    const details = el('button', 'btn quiet sm', 'تفاصيل');
+    details.addEventListener('click', () => openStudent(s));
+    tdA.appendChild(details);
+    tdA.appendChild(document.createTextNode(' '));
+    const renew = el('button', 'btn quiet sm', 'جدّد كود الاسترجاع');
+    renew.addEventListener('click', () => renewRecovery(s, renew));
+    tdA.appendChild(renew);
+    tr.appendChild(tdA);
+
+    body.appendChild(tr);
+  });
+}
+
+function renderQuestions() {
+  const body = $('questions-body');
+  if (!body) return;
+  body.innerHTML = '';
+  if (!S.questions.length) {
+    const tr = el('tr');
+    const td = el('td');
+    td.colSpan = 5;
+    td.appendChild(el('div', 'empty', 'لسه مفيش إجابات كفاية في الفصل ده.'));
+    tr.appendChild(td);
+    body.appendChild(tr);
+    return;
+  }
+  S.questions.forEach((q) => {
+    const tr = el('tr');
+    const tdQ = el('td', 'qtext');
+    tdQ.appendChild(document.createTextNode(q.q_text || '(نص السؤال مش متسجل)'));
+    tdQ.appendChild(el('span', 'qid', `${q.doc_id} · ${q.question_id || '—'}`));
+    tr.appendChild(tdQ);
+    tr.appendChild(el('td', 'num', String(q.attempts)));
+    tr.appendChild(el('td', 'num', String(q.wrong)));
+    const wp = Number(q.wrong_pct || 0);
+    const tdP = el('td', 'num');
+    const pill = el('span', 'pill ' + (wp >= 60 ? 'hot' : wp >= 35 ? 'warm' : 'cool'), pct(wp) + '٪');
+    tdP.appendChild(pill);
+    tr.appendChild(tdP);
+    tr.appendChild(el('td', 'num', String(q.students_wrong || 0)));
+    body.appendChild(tr);
+  });
+}
+
+/* ---------------------------- أفعال ---------------------------- */
+
+function copyText(text, msg) {
+  const done = () => toast(msg || 'اتنسخ');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+      return;
+    }
+  } catch (e) {}
+  fallbackCopy(text, done);
+}
+
+function fallbackCopy(text, done) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    done();
+  } catch (e) {
+    toast('مش قادر أنسخ تلقائيًا. حدد الكود بايدك.', true);
+  }
+}
+
+function closeModal() {
+  $('modal-root').innerHTML = '';
+}
+
+function showCodeModal({ title, name, code, kind }) {
+  const root = $('modal-root');
+  root.innerHTML = '';
+  const back = el('div', 'modal-back');
+  const box = el('div', 'modal');
+
+  const head = el('div', 'mhead');
+  const h = el('h3', null, title);
+  head.appendChild(h);
+  const x = el('button', 'xbtn', '×');
+  x.setAttribute('aria-label', 'إغلاق');
+  x.addEventListener('click', closeModal);
+  head.appendChild(x);
+  box.appendChild(head);
+
+  if (name) box.appendChild(el('p', 'sub', name));
+
+  box.appendChild(el('div', 'bigcode', code));
+
+  const copy = el('button', 'btn ghost sm', 'انسخ');
+  copy.style.width = '100%';
+  copy.addEventListener('click', () => copyText(code, 'اتنسخ'));
+  box.appendChild(copy);
+
+  box.appendChild(el('div', 'warnbox',
+    kind === 'class'
+      ? 'الكود ده بيتكتب للطلبة مرة واحدة. تقدر تشوفه تاني من اللوحة في أي وقت.'
+      : 'اقرأ الكود للطالب دلوقتي. مش هيتعرض تاني — لو ضاع، اضغط «جدّد كود الاسترجاع» من تاني.'));
+
+  const actions = el('div', 'actions');
+  const ok = el('button', 'btn', 'تمام');
+  ok.addEventListener('click', closeModal);
+  actions.appendChild(ok);
+  box.appendChild(actions);
+
+  back.appendChild(box);
+  back.addEventListener('click', (e) => { if (e.target === back) closeModal(); });
+  root.appendChild(back);
+  try { copy.focus(); } catch (e) {}
+}
+
+async function renewRecovery(student, btn) {
+  const ok = window.confirm(
+    `هيتعمل كود استرجاع جديد لـ«${student.display_name}» والكود القديم يبقى لاغي.\nالطالب الحالي مش هيتطرد من جهازه. تكمل؟`
+  );
+  if (!ok) return;
+
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = '...';
+  try {
+    const body = await api('/renew-recovery', {
+      method: 'POST',
+      body: { student_id: student.student_id }
+    });
+    showCodeModal({
+      title: 'كود استرجاع جديد',
+      name: body.display_name || student.display_name,
+      code: body.recovery_code,
+      kind: 'student'
+    });
+  } catch (e) {
+    toast(errText(e), true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+
+async function openStudent(s) {
+  const root = $('modal-root');
+  root.innerHTML = '';
+  const back = el('div', 'modal-back');
+  const box = el('div', 'modal');
+
+  const head = el('div', 'mhead');
+  head.appendChild(el('h3', null, s.display_name || 'طالب'));
+  const x = el('button', 'xbtn', '×');
+  x.addEventListener('click', closeModal);
+  head.appendChild(x);
+  box.appendChild(head);
+  box.appendChild(el('p', 'sub', `${s.attempts} محاولة · دقة ${pct(s.accuracy)}٪ · ${s.docs_stamped} درس متقن`));
+
+  const wrap = el('div', 'tblwrap');
+  wrap.style.boxShadow = 'none';
+  const t = el('table');
+  t.innerHTML = `<thead><tr><th>الدرس</th><th class="num">محاولات</th><th class="num">صح</th>
+    <th class="num">دقة</th><th class="num">متقن</th></tr></thead><tbody>
+    <tr><td colspan="5"><div class="loading"><span class="spin"></span> بنحمّل...</div></td></tr></tbody>`;
+  wrap.appendChild(t);
+  box.appendChild(wrap);
+
+  const actions = el('div', 'actions');
+  const close = el('button', 'btn', 'إغلاق');
+  close.addEventListener('click', closeModal);
+  actions.appendChild(close);
+  box.appendChild(actions);
+
+  back.appendChild(box);
+  back.addEventListener('click', (e) => { if (e.target === back) closeModal(); });
+  root.appendChild(back);
+
+  try {
+    const body = await api('/student?student_id=' + encodeURIComponent(s.student_id));
+    const rows = (body && body.rows) || [];
+    const tb = t.querySelector('tbody');
+    tb.innerHTML = '';
+    if (!rows.length) {
+      const tr = el('tr');
+      const td = el('td');
+      td.colSpan = 5;
+      td.appendChild(el('div', 'empty', 'مفيش دروس مسجّلة لسه.'));
+      tr.appendChild(td);
+      tb.appendChild(tr);
+      return;
+    }
+    rows.forEach((r) => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'namecell', r.doc_id));
+      tr.appendChild(el('td', 'num', String(r.attempts)));
+      tr.appendChild(el('td', 'num', String(r.correct)));
+      tr.appendChild(el('td', 'num', pct(r.accuracy) + '٪'));
+      tr.appendChild(el('td', 'num', r.stamped ? '✓' : '—'));
+      tb.appendChild(tr);
+    });
+  } catch (e) {
+    t.querySelector('tbody').innerHTML = `<tr><td colspan="5"><div class="err">${errText(e)}</div></td></tr>`;
+  }
+}
+
+/* ---------------------------- CSV ---------------------------- */
+
+function csvCell(v) {
+  const s = String(v == null ? '' : v);
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function buildCsv() {
+  const c = currentClass();
+  const head = ['الاسم', 'تاريخ الانضمام', 'آخر ظهور', 'محاولات', 'إجابات صح', 'دقة %', 'دروس بدأها', 'دروس متقنة', 'إتقان %'];
+  const lines = [head.map(csvCell).join(',')];
+  S.students.forEach((s) => {
+    lines.push([
+      s.display_name || '',
+      s.joined_at ? new Date(s.joined_at).toISOString().slice(0, 16).replace('T', ' ') : '',
+      s.last_seen ? new Date(s.last_seen).toISOString().slice(0, 16).replace('T', ' ') : '',
+      s.attempts || 0, s.correct || 0, pct(s.accuracy),
+      s.docs_started || 0, s.docs_stamped || 0, pct(s.mastery_pct)
+    ].map(csvCell).join(','));
+  });
+  return { csv: lines.join('\r\n'), name: c ? c.name : 'class' };
+}
+
+function exportCsv() {
+  if (!S.students.length) { toast('مفيش بيانات تتصدّر لسه', true); return; }
+  const { csv, name } = buildCsv();
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const safe = String(name).replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, '-');
+  a.href = url;
+  a.download = `madina-${safe}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  toast('الملف اتنزّل');
+}
+
+/* =====================================================================
+   وضع تجريبي — بيانات وهمية بالكامل، عشان الصفحة تتشاف من غير مشروع.
+   ===================================================================== */
+
+const MOCK = (() => {
+  const cls = [
+    { class_id: 'c-1', code: 'AB12CD', name: '٢/٣ علوم', created_at: '2026-11-02T09:00:00Z', archived: false, students: 6, last_seen: '2026-12-22T10:00:00Z' },
+    { class_id: 'c-2', code: 'QX77RT', name: '٣/١ أحياء', created_at: '2026-12-01T09:00:00Z', archived: false, students: 4, last_seen: '2026-12-21T10:00:00Z' }
+  ];
+  const students = {};
+  const questions = {};
+  const names = ['طالب ١', 'طالب ٢', 'طالب ٣', 'طالب ٤', 'طالب ٥', 'طالب ٦', 'طالب ٧', 'طالب ٨', 'طالب ٩', 'طالب ١٠'];
+
+  cls.forEach((c, ci) => {
+    students[c.class_id] = names.slice(ci * 2, ci * 2 + c.students).map((nm, i) => {
+      const att = 40 + i * 13 + ci * 7;
+      const corr = Math.round(att * (0.45 + ((i * 7) % 40) / 100));
+      const started = 3 + (i % 4);
+      const stamped = Math.max(0, started - (i % 3));
+      return {
+        student_id: `s-${ci}-${i}`,
+        display_name: nm,
+        joined_at: `2026-11-${String(3 + i).padStart(2, '0')}T09:00:00Z`,
+        last_seen: `2026-12-${String(20 + (i % 3)).padStart(2, '0')}T14:0${i}:00Z`,
+        attempts: att, correct: corr,
+        accuracy: Math.round((corr * 1000) / att) / 10,
+        docs_started: started, docs_stamped: stamped,
+        mastery_pct: Math.round((stamped * 1000) / started) / 10
+      };
+    });
+    questions[c.class_id] = [
+      { doc_id: 'd1', question_id: 'q3', q_text: 'إيه الفرق بين التبخر والتكاثف؟', attempts: 22, wrong: 17, wrong_pct: 77.3, students_attempted: 9, students_wrong: 8 },
+      { doc_id: 'd2', question_id: 'q1', q_text: 'أي الأعضاء دي مسؤول عن امتصاص الماء؟', attempts: 18, wrong: 11, wrong_pct: 61.1, students_attempted: 8, students_wrong: 7 },
+      { doc_id: 'd1', question_id: 'q7', q_text: 'وحدة قياس الكتلة في النظام الدولي', attempts: 20, wrong: 8, wrong_pct: 40.0, students_attempted: 10, students_wrong: 6 },
+      { doc_id: 'd3', question_id: 'q2', q_text: 'دورة الماء بتبدأ من فين؟', attempts: 16, wrong: 4, wrong_pct: 25.0, students_attempted: 9, students_wrong: 3 }
+    ];
+  });
+
+  return { cls, students, questions };
+})();
+
+async function mockApi(path, opts) {
+  await new Promise((r) => setTimeout(r, 220));
+  const url = path.split('?')[0];
+  if (url === '/classes') return { ok: true, classes: MOCK.cls };
+  if (url === '/report') {
+    const id = new URLSearchParams(path.split('?')[1] || '').get('class_id');
+    return { ok: true, rows: MOCK.students[id] || [] };
+  }
+  if (url === '/questions') {
+    const id = new URLSearchParams(path.split('?')[1] || '').get('class_id');
+    return { ok: true, rows: MOCK.questions[id] || [] };
+  }
+  if (url === '/student') return { ok: true, rows: [] };
+  if (url === '/create-class') {
+    const c = {
+      class_id: 'c-' + Date.now(), code: 'NEW' + String(Math.floor(Math.random() * 900) + 100),
+      name: (opts.body && opts.body.name) || 'فصل جديد', created_at: new Date().toISOString(),
+      archived: false, students: 0, last_seen: null
+    };
+    MOCK.cls.push(c);
+    MOCK.students[c.class_id] = [];
+    MOCK.questions[c.class_id] = [];
+    return { ok: true, class: c };
+  }
+  if (url === '/renew-recovery') {
+    const code = Array.from({ length: 6 }, () => '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[Math.floor(Math.random() * 32)]).join('');
+    return { ok: true, student_id: opts.body.student_id, recovery_code: code };
+  }
+  throw new Error('mock_unknown_route');
+}
+
+/* ---------------------------- انطلاق ---------------------------- */
+init();
+</script>
+</body>
+</html>
