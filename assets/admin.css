@@ -148,3 +148,14 @@
 .modal .hint{margin:2px 0 10px}
 .modal iframe{background:#fff}
 @media (max-width:560px){.modal{padding:14px;border-radius:14px}}
+
+  /* ---------- شرائط التمرير الداكنة ---------- */
+  *{scrollbar-width:thin;scrollbar-color:#3a332a transparent}
+  *::-webkit-scrollbar{width:6px;height:6px}
+  *::-webkit-scrollbar-track{background:transparent}
+  *::-webkit-scrollbar-thumb{background:#3a332a;border-radius:3px}
+  *::-webkit-scrollbar-thumb:hover{background:#4d4436}
+
+  /* ---------- شبكة الكروت الثابتة ---------- */
+  .stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  @media(min-width:720px){.stat-grid{grid-template-columns:repeat(4,1fr)}}
