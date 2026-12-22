@@ -271,15 +271,33 @@ SCREENS.students = async (host) => {
 
 SCREENS.classes = async (host) => {
   const rows = await rpc('admin_classes_list');
+  const codeMap = {};
+  await Promise.all((rows || []).map(async (r) => {
+    try { codeMap[r.class_id] = await rpc('teacher_class_codes', { p_class_id: r.class_id }); }
+    catch (e) { codeMap[r.class_id] = []; }
+  }));
+  const stats = (id) => {
+    const cs = codeMap[id] || [];
+    const used = cs.filter(x => x.used).length;
+    return { total: cs.length, used: used, free: cs.length - used };
+  };
   host.innerHTML = '';
+  const tot = (rows || []).reduce((a, r) => {
+    const st = stats(r.class_id); a.total += st.total; a.used += st.used; a.free += st.free; return a;
+  }, { total: 0, used: 0, free: 0 });
+  const sumRow = el('div', 'stat-grid');
+  [['إجمالي الأكواد', tot.total], ['مستخدم', tot.used], ['متاح', tot.free]]
+    .forEach(([k, v]) => sumRow.appendChild(statBox(k, v)));
   const c = card('الفصول', btn('تحديث', 'sec', () => go('classes')));
+  c.appendChild(sumRow);
   const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
   table(box, [
     { label: 'الكود', cls: 'mono', render: r => r.code },
     { label: 'الفصل', render: r => r.name },
     { label: 'المعلم', render: r => r.teacher_name || '—' },
     { label: 'المدرسة', render: r => r.school_name || '—' },
-    { label: 'طلبة', render: r => String(num(r.students)) },
+    { label: 'مستخدم', render: r => String(stats(r.class_id).used) },
+    { label: 'متاح', render: r => String(stats(r.class_id).free) },
     { label: 'محاولات', render: r => String(num(r.attempts)) },
     { label: 'اتعمل', render: r => fmtDate(r.created_at) }
   ], rows, 'مفيش فصول لسه.');
@@ -806,6 +824,16 @@ SCREENS['t-home'] = async (host) => {
 
 SCREENS['t-classes'] = async (host) => {
   const rows = await rpc('list_classes');
+  const codeMap = {};
+  await Promise.all((rows || []).map(async (r) => {
+    try { codeMap[r.class_id] = await rpc('teacher_class_codes', { p_class_id: r.class_id }); }
+    catch (e) { codeMap[r.class_id] = []; }
+  }));
+  const stats = (id) => {
+    const cs = codeMap[id] || [];
+    const used = cs.filter(x => x.used).length;
+    return { total: cs.length, used: used, free: cs.length - used };
+  };
   host.innerHTML = '';
   const add = btn('فصل جديد', '', async () => {
     modal('فصل جديد', (body) => {
@@ -829,20 +857,27 @@ SCREENS['t-classes'] = async (host) => {
       body.appendChild(go2);
     });
   });
+  const tot = (rows || []).reduce((a, r) => {
+    const st = stats(r.class_id); a.total += st.total; a.used += st.used; a.free += st.free; return a;
+  }, { total: 0, used: 0, free: 0 });
+  const sumRow = el('div', 'stat-grid');
+  [['إجمالي الأكواد', tot.total], ['مستخدم', tot.used], ['متاح', tot.free]]
+    .forEach(([k, v]) => sumRow.appendChild(statBox(k, v)));
   const c = card('فصولي', add);
+  c.appendChild(sumRow);
   const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
   table(box, [
     { label: 'الكود', cls: 'mono', render: r => r.code },
     { label: 'الفصل', render: r => r.name },
-    { label: 'طلبة', render: r => String(num(r.students)) },
+    { label: 'مستخدم', render: r => String(stats(r.class_id).used) },
+    { label: 'متاح', render: r => String(stats(r.class_id).free) },
     { label: 'آخر نشاط', render: r => fmtDate(r.last_seen) },
     { label: '', render: r => btn('الطلاب', 'sec', () => { S.cache.class = r.class_id; go('t-students'); }) }
   ], rows, 'مفيش فصول لسه — اعمل أول فصل.');
   host.appendChild(c);
 
   for (const r of (rows || [])) {
-    let codes = [];
-    try { codes = await rpc('teacher_class_codes', { p_class_id: r.class_id }); } catch (e) { codes = []; }
+    const codes = codeMap[r.class_id] || [];
     const head = el('div', 'row');
     head.appendChild(btn('نسخ الأكواد', 'sec', () => copyCodes(codes)));
     head.appendChild(btn('ولّد ٢٥ كود كمان', '', async () => {
@@ -852,6 +887,7 @@ SCREENS['t-classes'] = async (host) => {
     }));
     const cc = card('أكواد «' + r.name + '» · كود الفصل ' + r.code + ' · ' + codes.length + ' كود', head);
     const bb = el('div'); bb.style.marginTop = '6px'; cc.appendChild(bb);
+    if (!codes.length) cc.appendChild(el('p', 'sub', 'مفيش أكواد في الفصل ده لسه — اضغط «ولّد ٢٥ كود كمان».'));
     table(bb, [
       { label: 'الكود', cls: 'mono', render: x => x.code },
       { label: 'الاسم', render: x => x.student_name || '—' },
@@ -1228,7 +1264,12 @@ async function initSupabase() {
   if (S.session) await enterApp(); else show('view-login');
 }
 
+let _enterUid = null, _enterAt = 0;
 async function enterApp() {
+  const uid = (S.session && S.session.user && S.session.user.id) || null;
+  const now = Date.now();
+  if (uid && uid === _enterUid && now - _enterAt < 5000) return;
+  _enterUid = uid; _enterAt = now;
   show('view-app');
   try {
     S.who = await rpc('whoami');
