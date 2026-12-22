@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>مدينة العلم — اللوحة</title>
+<link rel="stylesheet" href="assets/admin.css">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<!-- ١) الدخول -->
+<section id="view-login" class="center" hidden>
+  <div class="card pad" style="max-width:420px;width:100%">
+    <div class="brand" style="justify-content:center;margin-bottom:6px">
+      <span class="mark">◈</span>
+      <div>مدينة العلم<small>لوحة الإدارة والمعلمين</small></div>
+    </div>
+    <h1 class="h1" style="text-align:center;margin-top:10px">دخول</h1>
+    <p class="sub" style="text-align:center">بالإيميل وكلمة السر. الصلاحيات بتتحدد من السيرفر.</p>
+    <form id="login-form" style="margin-top:16px">
+      <div class="field">
+        <label for="login-email">الإيميل</label>
+        <input id="login-email" class="mono" dir="ltr" type="email" autocomplete="username" spellcheck="false" required>
+      </div>
+      <div class="field">
+        <label for="login-pass">كلمة السر</label>
+        <input id="login-pass" class="mono" dir="ltr" type="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn" id="btn-login" type="submit" style="width:100%;padding:13px">دخول</button>
+    </form>
+    <div id="login-err" class="err" style="margin-top:14px" hidden></div>
+  </div>
+</section>
+
+<!-- ٢) التطبيق -->
+<section id="view-app" hidden>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="side-brand">
+        <span class="mark">◈</span>
+        <div>مدينة العلم<small id="role-badge">—</small></div>
+      </div>
+      <nav id="nav" class="nav"></nav>
+      <div class="side-foot">
+        <div class="who-sm" id="who"></div>
+        <button class="btn quiet sm" id="btn-out" style="width:100%">خروج</button>
+      </div>
+    </aside>
+    <main class="main">
+      <div class="main-head">
+        <h1 class="h1" id="screen-title">—</h1>
+        <button class="btn quiet sm only-mobile" id="btn-menu">القائمة</button>
+      </div>
+      <div id="err-app" class="err" hidden></div>
+      <div id="screen"></div>
+    </main>
+  </div>
+</section>
+
+<div id="modal-root"></div>
+<div class="toast" id="toast"></div>
+
+<script type="module" src="assets/app.js"></script>
+</body>
+</html>
