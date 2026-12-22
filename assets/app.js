@@ -444,11 +444,16 @@ function planForm(p) {
   });
 }
 
+function notDeployed(e) {
+  const t = String(errText(e) || '');
+  return t.indexOf('PGRST202') >= 0 || t.indexOf('schema cache') >= 0 || t.indexOf('does not exist') >= 0;
+}
+
 function deleteStudent(r) {
   if (!confirm('حذف الطالب «' + (r.display_name || '') + '»؟ تقدّمه هيتشال من القوائم والكود بتاعه يبطّل شغال.')) return;
   rpc('admin_delete_student', { p_student_id: r.student_id })
     .then(() => { toast('اتمسح الطالب'); return go('students'); })
-    .catch((e) => toast(errText(e), true));
+    .catch((e) => toast(notDeployed(e) ? 'الحذف محتاج تنفيذ migration_v28 الأول (الدالة لسه مش موجودة في القاعدة).' : errText(e), true));
 }
 
 function deleteClass(r) {
@@ -467,7 +472,7 @@ function deleteClass(r) {
         }
         return;
       }
-      toast(t, true);
+      toast(notDeployed(e) ? 'الحذف محتاج تنفيذ migration_v28 الأول (الدالة لسه مش موجودة في القاعدة).' : t, true);
     });
 }
 
