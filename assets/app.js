@@ -178,7 +178,8 @@ const ADMIN_NAV = [
   ['classes', 'الفصول'],
   ['docs', 'المنهج'],
   ['books', 'الكتب'],
-  ['teachers', 'المعلمون والمدارس'],
+  ['teachers', 'المعلمون'],
+  ['schools', 'المدارس'],
   ['plans', 'الباقات'],
   ['stats', 'الإحصائيات'],
   ['monsters', 'الوحوش'],
@@ -207,7 +208,7 @@ function buildNav() {
 
 const TITLES = {
   overview: 'نظرة عامة', students: 'الطلاب', classes: 'الفصول', docs: 'المنهج',
-  books: 'الكتب', teachers: 'المعلمون والمدارس', plans: 'الباقات', stats: 'الإحصائيات',
+  books: 'الكتب', teachers: 'المعلمون', schools: 'المدارس', plans: 'الباقات', stats: 'الإحصائيات',
   monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 't-students': 'طلابي', 't-plan': 'الباقة'
 };
 
@@ -423,6 +424,11 @@ SCREENS.docs = async (host) => {
           try { await rpc('admin_publish', { p_kind: 'doc', p_id: d.id, p_on: d.status !== 'published' }); await go('docs'); }
           catch (e) { showErr($('err-app'), errText(e)); }
         }));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('متأكد إنك عايز تحذف الوثيقة «' + d.title + '»؟ الحذف ده أرشفة، مش مسح نهائي.')) return;
+          try { await rpc('admin_soft_delete', { p_kind: 'doc', p_id: d.id }); toast('اتحذفت'); await go('docs'); }
+          catch (e) { showErr($('err-app'), errText(e)); }
+        }));
         w.appendChild(btn(d.review_state === 'approved' ? 'إلغاء الموافقة' : 'موافقة', 'sec', async () => {
           try {
             await rpc('admin_review', { p_kind: 'doc', p_id: d.id, p_state: d.review_state === 'approved' ? 'pending' : 'approved' });
@@ -480,6 +486,11 @@ SCREENS.teachers = async (host) => {
     { label: 'الحالة', render: r => r.disabled ? pill('معطّل', 'bad') : pill('مفعّل', 'ok') },
     { label: 'أوامر', cls: 'acts', render: r => {
         const w = el('div', 'acts');
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('متأكد إنك عايز تحذف المعلم «' + (r.full_name || r.uid || '') + '»؟ الحذف ده تعطيل، مش مسح نهائي.')) return;
+          try { await rpc('admin_soft_delete', { p_kind: 'teacher', p_id: r.user_id }); toast('اتحذف'); await go('teachers'); }
+          catch (e) { showErr($('err-app'), errText(e)); }
+        }));
         w.appendChild(btn('جدّد الـUID', 'sec', async () => {
           if (!confirm('تجديد كود ' + (r.uid || '') + '؟ الكود القديم هيبقى مش شغال.')) return;
           try {
@@ -582,6 +593,11 @@ SCREENS.monsters = async (host) => {
     { label: '', cls: 'acts', render: m => {
         const w = el('div', 'acts');
         w.appendChild(btn('تعديل', 'sec', () => monsterForm(m)));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('متأكد إنك عايز تحذف الوحش «' + m.name + '»؟ الحذف ده تعطيل، مش مسح نهائي.')) return;
+          try { await rpc('admin_soft_delete', { p_kind: 'monster', p_id: m.id }); toast('اتحذف'); await go('monsters'); }
+          catch (e) { showErr($('err-app'), errText(e)); }
+        }));
         return w;
       } }
   ], rows, 'مفيش وحوش.');
@@ -624,6 +640,58 @@ function monsterForm(m) {
         showErr(err, errText(e));
         save.disabled = false;
       }
+    });
+    body.appendChild(save);
+  });
+}
+
+SCREENS.schools = async (host) => {
+  const schools = await rpc('admin_schools_list');
+  host.innerHTML = '';
+  const addRow = el('div', 'row');
+  const nameIn = input('text', '', 'اسم المدرسة');
+  addRow.appendChild(nameIn);
+  addRow.appendChild(btn('إضافة', '', async () => {
+    const n = (nameIn.value || '').trim();
+    if (!n) return;
+    try { await rpc('admin_school_save', { p_id: null, p_name: n, p_archived: false }); toast('اتضافت'); await go('schools'); }
+    catch (e) { showErr($('err-app'), errText(e)); }
+  }));
+  const c = card('المدارس', addRow);
+  const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
+  table(box, [
+    { label: 'المدرسة', render: s => s.name },
+    { label: 'الحالة', render: s => s.archived ? pill('مؤرشفة', 'warn') : pill('شغالة', 'ok') },
+    { label: 'أوامر', cls: 'acts', render: s => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('تعديل الاسم', 'sec', () => schoolForm(s)));
+        w.appendChild(btn(s.archived ? 'ترجيع' : 'أرشفة', 'sec', async () => {
+          try { await rpc('admin_school_save', { p_id: s.id, p_name: null, p_archived: !s.archived }); await go('schools'); }
+          catch (e) { showErr($('err-app'), errText(e)); }
+        }));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('متأكد إنك عايز تحذف مدرسة «' + s.name + '»؟ الحذف ده أرشفة، مش مسح نهائي.')) return;
+          try { await rpc('admin_soft_delete', { p_kind: 'school', p_id: s.id }); toast('اتحذفت'); await go('schools'); }
+          catch (e) { showErr($('err-app'), errText(e)); }
+        }));
+        return w;
+      } }
+  ], schools, 'مفيش مدارس لسه.');
+  host.appendChild(c);
+};
+
+function schoolForm(s) {
+  modal('تعديل اسم المدرسة', (body) => {
+    const n = field(body, 'اسم المدرسة', input('text', s.name || ''));
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    const save = btn('حفظ', '', async () => {
+      const v = (n.value || '').trim();
+      if (!v) { showErr(err, 'اكتب اسم المدرسة.'); return; }
+      save.disabled = true;
+      try {
+        await rpc('admin_school_save', { p_id: s.id, p_name: v, p_archived: !!s.archived });
+        closeModal(); toast('اتحفظ'); await go('schools');
+      } catch (e) { showErr(err, errText(e)); save.disabled = false; }
     });
     body.appendChild(save);
   });
