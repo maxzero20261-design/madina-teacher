@@ -65,7 +65,7 @@ $$;
 
 -- ---------------------------- Rate limit ----------------------------
 create or replace function public.rate_guard(p_key text)
-returns void language plpgsql security definer set search_path = public, pg_temp as $$
+returns void language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare
   v_key text := encode(digest(coalesce(p_key, ''), 'sha256'), 'hex');
   v_until timestamptz;
@@ -86,7 +86,7 @@ begin
 end $$;
 
 create or replace function public.rate_record(p_key text, p_ok boolean)
-returns void language plpgsql security definer set search_path = public, pg_temp as $$
+returns void language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare
   v_key text := encode(digest(coalesce(p_key, ''), 'sha256'), 'hex');
 begin
@@ -225,7 +225,7 @@ revoke all on function public.teacher_reset_student_code(uuid) from public, anon
 grant execute on function public.teacher_reset_student_code(uuid) to authenticated;
 
 create or replace function public.teacher_reset_device(p_student_id uuid)
-returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare
   uid uuid := auth.uid();
   st public.students;
@@ -355,10 +355,10 @@ begin
            coalesce(m.n, 0), s.last_seen, s.joined_at
       from public.students s
       join public.classes c on c.id = s.class_id
-      left join (select student_id, count(*) n, count(*) filter (where ok) ok
-                   from public.attempts group by 1) a on a.student_id = s.id
-      left join (select student_id, count(*) n from public.mastery
-                  where stamped group by 1) m on m.student_id = s.id
+      left join (select x.student_id, count(*) n, count(*) filter (where x.ok) ok
+                   from public.attempts x group by x.student_id) a on a.student_id = s.id
+      left join (select y.student_id, count(*) n from public.mastery y
+                  where y.stamped group by y.student_id) m on m.student_id = s.id
      where c.teacher_id = uid and s.deleted_at is null
      order by c.created_at desc, coalesce(s.last_seen, s.joined_at) desc;
 end $$;
