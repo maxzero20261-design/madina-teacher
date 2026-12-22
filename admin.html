@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مدينة العلم — لوحة الإدارة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --ink:#16202b; --muted:#667085; --line:#e4e7ec;
+    --brand:#0f766e; --brand-soft:#e6f4f1; --danger:#b42318; --danger-soft:#fef3f2;
+    --ok:#067647; --ok-soft:#ecfdf3; --warn:#b54708; --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:'Cairo',system-ui,-apple-system,'Segoe UI',sans-serif;
+    background:var(--bg); color:var(--ink); font-size:15px; line-height:1.65;
+    -webkit-text-size-adjust:100%;
+  }
+  h1,h2,h3{margin:0;font-weight:700}
+  .h1{font-size:22px}
+  .h2{font-size:17px}
+  .sub{color:var(--muted);margin:6px 0 0}
+  .hint{color:var(--muted);font-size:13px;margin:6px 0 0}
+  .muted{color:var(--muted)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;unicode-bidi:embed}
+  header.top{
+    background:var(--card); border-bottom:1px solid var(--line);
+    padding:12px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    position:sticky; top:0; z-index:20;
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700}
+  .brand .mark{width:34px;height:34px;border-radius:11px;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:16px}
+  .brand small{display:block;font-weight:400;color:var(--muted);font-size:12px;line-height:1.2}
+  .top .who{margin-inline-start:auto;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+  main{max-width:1180px;margin:0 auto;padding:16px 16px 48px}
+  .tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{
+    flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--ink);
+    border-radius:999px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer;min-height:44px;
+  }
+  .tab.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .card+.card{margin-top:14px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+  .field label{font-size:13px;color:var(--muted);font-weight:600}
+  input,select,textarea{
+    font:inherit;font-size:16px;color:var(--ink);background:#fff;border:1px solid var(--line);
+    border-radius:12px;padding:11px 12px;min-height:46px;width:100%;
+  }
+  textarea{min-height:120px;resize:vertical}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
+  .grid2{display:grid;grid-template-columns:1fr;gap:0 14px}
+  @media(min-width:720px){.grid2{grid-template-columns:1fr 1fr}}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  @media(min-width:720px){.grid{grid-template-columns:repeat(4,1fr)}}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .stat .k{font-size:12px;color:var(--muted);font-weight:600}
+  .stat .v{font-size:24px;font-weight:700;margin-top:2px}
+  .btn{
+    font:inherit;font-weight:700;border-radius:12px;border:1px solid var(--brand);background:var(--brand);
+    color:#fff;padding:11px 16px;min-height:44px;cursor:pointer;
+  }
+  .btn:hover{filter:brightness(1.06)}
+  .btn.sec{background:#fff;color:var(--brand);border-color:var(--line)}
+  .btn.sec:hover{background:var(--brand-soft)}
+  .btn.danger{background:#fff;color:var(--danger);border-color:#f3c0bb}
+  .btn.danger:hover{background:var(--danger-soft)}
+  .btn.sm{padding:8px 12px;min-height:40px;font-size:13px;border-radius:10px}
+  .btn[disabled]{opacity:.55;cursor:progress}
+  .err{background:var(--danger-soft);color:var(--danger);border:1px solid #f3c0bb;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14px}
+  .note{color:var(--muted);font-size:13px}
+  /* الجداول: كروت على الموبايل */
+  .tbl{width:100%;border-collapse:collapse;margin-top:10px}
+  .tbl th{text-align:right;font-size:12px;color:var(--muted);font-weight:700;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  .tbl td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .tbl tr:hover td{background:#fafbfc}
+  .acts{display:flex;gap:6px;flex-wrap:wrap}
+  .pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;background:var(--brand-soft);color:var(--brand)}
+  .pill.gray{background:#f2f4f7;color:#475467}
+  .pill.ok{background:var(--ok-soft);color:var(--ok)}
+  .pill.bad{background:var(--danger-soft);color:var(--danger)}
+  @media(max-width:760px){
+    .tbl thead{display:none}
+    .tbl,.tbl tbody,.tbl tr,.tbl td{display:block;width:100%}
+    .tbl tr{border:1px solid var(--line);border-radius:14px;margin-bottom:10px;padding:6px 12px;background:#fff}
+    .tbl td{border:0;padding:7px 0;display:flex;gap:12px;align-items:center;justify-content:space-between}
+    .tbl td::before{content:attr(data-label);color:var(--muted);font-size:12px;font-weight:700;flex:0 0 auto}
+    .tbl td.acts{justify-content:flex-start;flex-wrap:wrap;padding-top:10px}
+    .tbl td.acts::before{content:''}
+    .tbl tr:hover td{background:transparent}
+  }
+  .center{max-width:440px;margin:8vh auto;padding:0 16px}
+  .badge{font-size:12px;background:#f2f4f7;color:#475467;border-radius:8px;padding:2px 8px}
+  .bar{height:8px;border-radius:999px;background:#eef1f4;overflow:hidden;min-width:80px}
+  .bar>i{display:block;height:100%;background:var(--brand)}
+  .list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+  .item{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .item .t{font-weight:600}
+  .daybar{display:flex;align-items:flex-end;gap:6px;height:90px;margin-top:12px}
+  .daybar .d{flex:1;background:var(--brand-soft);border-radius:6px 6px 0 0;position:relative;min-height:3px}
+  .daybar .d>span{position:absolute;bottom:-22px;left:0;right:0;text-align:center;font-size:10px;color:var(--muted)}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:28px}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><span class="mark">◈</span><span>مدينة العلم<small>لوحة الإدارة</small></span></div>
+  <div class="who" id="who"></div>
+</header>
+
+<main>
+<!-- ١) ربط المشروع -->
+<section id="view-setup" class="center" hidden>
+  <div class="card">
+    <h1 class="h1">مش قادر أوصل للسيرفر</h1>
+    <p class="sub">جرّب تحدّث الصفحة. لو المشكلة فضلت، قوللي وأنا أظبطها.</p>
+    <button class="btn" id="cfg-reload" style="width:100%">تحديث الصفحة</button>
+  </div>
+</section>
+
+<section id="view-login" class="center" hidden>
+  <div class="card">
+    <h1 class="h1">دخول الإدارة</h1>
+    <p class="sub">بحساب الأدمن بس.</p>
+    <form id="login-form">
+      <div class="field">
+        <label for="login-email">الإيميل</label>
+        <input id="login-email" class="mono" dir="ltr" type="email" autocomplete="username" spellcheck="false" required>
+      </div>
+      <div class="field">
+        <label for="login-pass">كلمة السر</label>
+        <input id="login-pass" class="mono" dir="ltr" type="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn" id="btn-login" type="submit" style="width:100%">دخول</button>
+    </form>
+    <div id="login-err" class="err" hidden></div>
+    <p class="note" style="margin-top:16px"><a href="#" id="login-reset">تغيير إعدادات المشروع</a></p>
+  </div>
+</section>
+
+<!-- ٣) اللوحة -->
+<section id="view-app" hidden>
+  <div class="tabs" id="tabs">
+    <button class="tab on" data-tab="overview">نظرة عامة</button>
+    <button class="tab" data-tab="curriculum">المنهج</button>
+    <button class="tab" data-tab="schools">المدارس والمعلمين</button>
+    <button class="tab" data-tab="students">الطلبة</button>
+    <button class="tab" data-tab="classes">الفصول</button>
+    <button class="tab" data-tab="stats">الإحصاءات</button>
+    <button class="tab" data-tab="monsters">الوحوش</button>
+  </div>
+
+  <div id="err-app" class="err" hidden></div>
+
+  <!-- نظرة عامة -->
+  <div id="tab-overview" class="tabpane">
+    <div class="grid" id="ov-cards"></div>
+    <div class="card" style="margin-top:14px">
+      <h2 class="h2">أضعف الأسئلة (٣ محاولات أو أكتر)</h2>
+      <div id="ov-weak" class="muted">بحمّل...</div>
+    </div>
+  </div>
+
+  <!-- المنهج -->
+  <div id="tab-curriculum" class="tabpane" hidden>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 class="h2">الوثائق</h2>
+        <div class="row">
+          <button class="btn sm" id="doc-new">وثيقة جديدة</button>
+          <button class="btn sec sm" id="doc-refresh">تحديث</button>
+        </div>
+      </div>
+      <div id="doc-list" class="muted" style="margin-top:6px">بحمّل...</div>
+    </div>
+
+    <div class="card" id="doc-form-card" hidden>
+      <h2 class="h2" id="doc-form-title">وثيقة جديدة</h2>
+      <div class="grid2">
+        <div class="field"><label>العنوان</label><input id="doc-title"></div>
+        <div class="field"><label>الـslug (إنجليزي، فريد)</label><input id="doc-slug" class="mono" dir="ltr"></div>
+        <div class="field"><label>المادة</label><input id="doc-subject" placeholder="عربي / دين / ..."></div>
+        <div class="field"><label>الصف</label><input id="doc-grade" type="number" dir="ltr" inputmode="numeric"></div>
+        <div class="field"><label>الترتيب في المدينة</label><input id="doc-order" type="number" dir="ltr" inputmode="numeric" value="0"></div>
+        <div class="field"><label>الحالة</label>
+          <select id="doc-status"><option value="draft">مسودة</option><option value="published">منشور</option><option value="archived">مؤرشف</option></select>
+        </div>
+      </div>
+      <div class="field"><label>محتوى الوثيقة — كل سطر في سطر لوحده</label><textarea id="doc-body" rows="8" placeholder="أول سطر من الدرس&#10;السطر التاني"></textarea></div>
+      <div class="row">
+        <button class="btn" id="doc-save">حفظ</button>
+        <button class="btn sec" id="doc-cancel">إلغاء</button>
+      </div>
+      <div id="doc-err" class="err" hidden></div>
+    </div>
+
+    <div class="card" id="q-card" hidden>
+      <div class="row" style="justify-content:space-between">
+        <h2 class="h2">أسئلة: <span id="q-doc-name"></span></h2>
+        <button class="btn sm" id="q-new">سؤال جديد</button>
+      </div>
+      <div id="q-list" class="muted" style="margin-top:6px">اختار وثيقة من فوق.</div>
+
+      <div id="q-form" hidden style="margin-top:16px;border-top:1px solid var(--line);padding-top:16px">
+        <h3 class="h2" id="q-form-title">سؤال جديد</h3>
+        <div class="field"><label>نص السؤال</label><input id="q-prompt"></div>
+        <div class="field"><label>الاختيارات (كل اختيار في سطر)</label><textarea id="q-choices" rows="4"></textarea></div>
+        <div class="grid2">
+          <div class="field"><label>رقم الإجابة الصحيحة (يبدأ من ١)</label><input id="q-answer" type="number" dir="ltr" inputmode="numeric" value="1"></div>
+          <div class="field"><label>الترتيب</label><input id="q-order" type="number" dir="ltr" inputmode="numeric" value="0"></div>
+          <div class="field"><label>الصعوبة</label><select id="q-level"><option value="">— بدون —</option><option value="سهل">سهل</option><option value="متوسط">متوسط</option><option value="صعب">صعب</option></select></div>
+        </div>
+        <div class="field"><label>الشرح (اختياري)</label><input id="q-exp"></div>
+        <div class="row">
+          <button class="btn" id="q-save">حفظ السؤال</button>
+          <button class="btn sec" id="q-cancel">إلغاء</button>
+        </div>
+        <div id="q-err" class="err" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- المدارس والمعلمين -->
+  <div id="tab-schools" class="tabpane" hidden>
+    <div class="card">
+      <h2 class="h2">المدارس</h2>
+      <div class="row" style="margin-top:10px">
+        <input id="school-name" placeholder="اسم المدرسة" style="max-width:320px">
+        <button class="btn sm" id="school-add">إضافة مدرسة</button>
+        <button class="btn sec sm" id="school-refresh">تحديث</button>
+      </div>
+      <div id="school-list" class="muted" style="margin-top:6px">بحمّل...</div>
+    </div>
+
+    <div class="card">
+      <h2 class="h2">المعلمين</h2>
+      <p class="hint">اكتب الاسم واختار المدرسة، ودوس «صنّع UID». الكود بيتولّد ويتراجع على السيرفر، والقاعدة نفسها بتمنع التكرار. المعلم بيدخل بكوده + كلمة السر.</p>
+      <div class="grid2" style="margin-top:12px">
+        <div class="field"><label>الاسم</label><input id="t-name"></div>
+        <div class="field"><label>المدرسة</label><select id="t-school"><option value="">— بدون —</option></select></div>
+        <div class="field"><label>كود المعلم (UID)</label>
+          <div class="row" style="gap:8px;flex-wrap:nowrap">
+            <input id="t-uid" class="mono" dir="ltr" placeholder="TCH-XXXXX" spellcheck="false">
+            <button class="btn sec sm" id="t-gen" type="button">صنّع UID</button>
+          </div>
+        </div>
+        <div class="field"><label>كلمة السر</label>
+          <div class="row" style="gap:8px;flex-wrap:nowrap">
+            <input id="t-pass" class="mono" dir="ltr" placeholder="تتولّد لو سيبتها فاضية" spellcheck="false">
+            <button class="btn sec sm" id="t-genpass" type="button">صنّع</button>
+          </div>
+        </div>
+      </div>
+      <div class="row"><button class="btn" id="t-save">إضافة المعلم</button></div>
+      <div id="t-err" class="err" hidden></div>
+      <div id="t-out" class="card" hidden style="margin-top:12px;background:#f3faf5;border-color:#bfe3cb"></div>
+      <div id="t-list" class="muted" style="margin-top:6px">بحمّل...</div>
+    </div>
+  </div>
+
+  <!-- الطلبة -->
+  <div id="tab-students" class="tabpane" hidden>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 class="h2">الطلبة</h2>
+        <button class="btn sec sm" id="st-refresh">تحديث</button>
+      </div>
+      <div id="st-list" class="muted" style="margin-top:6px">بحمّل...</div>
+    </div>
+  </div>
+
+  <!-- الفصول -->
+  <div id="tab-classes" class="tabpane" hidden>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 class="h2">الفصول</h2>
+        <button class="btn sec sm" id="cl-refresh">تحديث</button>
+      </div>
+      <div id="cl-list" class="muted" style="margin-top:6px">بحمّل...</div>
+    </div>
+  </div>
+
+  <!-- الإحصاءات -->
+  <div id="tab-stats" class="tabpane" hidden>
+    <div class="grid" id="st-cards"></div>
+    <div class="card" style="margin-top:14px">
+      <h2 class="h2">المحاولات آخر ١٤ يوم</h2>
+      <div class="daybar" id="st-days"></div>
+      <div class="legend" id="st-legend"></div>
+    </div>
+    <div class="card">
+      <h2 class="h2">أصعب الأسئلة</h2>
+      <div id="st-hard" class="muted">بحمّل...</div>
+    </div>
+    <div class="card">
+      <h2 class="h2">أنشط الفصول</h2>
+      <div id="st-classes" class="muted">بحمّل...</div>
+    </div>
+  </div>
+
+  <!-- الوحوش -->
+  <div id="tab-monsters" class="tabpane" hidden>
+    <div class="card">
+      <h2 class="h2">الوحوش</h2>
+      <p class="hint">اسم الوحش بيطلع من مستواه («وحش مستوى ١») — الطالب مش بيشوف الصفة. الصفة والتأثير بيتحكموا من هنا.</p>
+      <div class="grid2" style="margin-top:12px">
+        <div class="field"><label>المستوى</label><input id="m-level" type="number" dir="ltr" inputmode="numeric" value="1" min="1" max="99"></div>
+        <div class="field"><label>الصفة (داخلية — مش بتظهر للطالب)</label>
+          <input id="m-attr" list="attr-list" placeholder="الكذب / الشك / الاستعجال ...">
+          <datalist id="attr-list">
+            <option value="الكذب"></option><option value="الشك"></option><option value="الاستعجال"></option>
+            <option value="الغفلة"></option><option value="الكِبر"></option><option value="الحسد"></option>
+          </datalist>
+        </div>
+        <div class="field"><label>التأثير (اللي الطالب بيشوفه)</label>
+          <select id="m-mode">
+            <option value="lie">كذبة قبل السؤال</option>
+            <option value="doubt">اختيارات متقاربة</option>
+            <option value="rush">زرار استعجل</option>
+            <option value="noise">تشويش على الشاشة</option>
+            <option value="envy">مقارنة بغيره</option>
+            <option value="pride">غرور بعد الصح</option>
+          </select>
+        </div>
+        <div class="field"><label>القوة (١–١٠٠)</label><input id="m-power" type="number" dir="ltr" inputmode="numeric" value="10"></div>
+        <div class="field"><label>الذهب</label><input id="m-gold" type="number" dir="ltr" inputmode="numeric" value="0"></div>
+        <div class="field"><label>مفعّل</label><select id="m-enabled"><option value="false">مقفول</option><option value="true">شغال</option></select></div>
+        <div class="field"><label>الـslug (إنجليزي، فريد)</label><input id="m-slug" class="mono" dir="ltr" placeholder="tannin"></div>
+        <div class="field"><label>ملاحظات</label><input id="m-notes"></div>
+      </div>
+      <div class="row">
+        <button class="btn" id="m-save">حفظ</button>
+        <button class="btn sec" id="m-new">وحش جديد</button>
+        <button class="btn sec sm" id="m-refresh">تحديث</button>
+      </div>
+      <div id="m-err" class="err" hidden></div>
+      <div id="m-list" class="muted" style="margin-top:6px">بحمّل...</div>
+    </div>
+  </div>
+</section>
+</main>
+
+<script type="module">
+const CFG_KEY = 'madina_admin_cfg';
+// إعدادات المشروع مدموجة في الملف — مفيش شاشة ربط ولا مفاتيح تظهر للمستخدم
+const DEFAULT_CFG = { projectUrl: 'https://vocrgfaeemyacgmukkxp.supabase.co', anonKey: 'sb_publishable_p_S4Zaqf6tDcTMt2QAx6nA_M0evM0Pl' };
+const S = { sb: null, cfg: null, session: null, docs: [], doc: null, q: null, tab: 'overview' };
+
+const $ = (id) => document.getElementById(id);
+function showErr(el, msg) { if (!el) return; el.textContent = msg || ''; el.hidden = !msg; }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function loadCfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); } catch (e) { return null; } }
+function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {} }
+function show(id) { ['view-setup','view-login','view-app'].forEach(v => { $(v).hidden = v !== id; }); }
+function appErr(e) { showErr($('err-app'), (e && e.message) || String(e)); }
+function fmtDate(v) {
+  if (!v) return '—';
+  try { return new Date(v).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  catch (e) { return String(v); }
+}
+
+async function rpc(name, args) {
+  const { data, error } = await S.sb.rpc(name, args || {});
+  if (error) throw new Error(error.message || String(error));
+  return data;
+}
+
+function apiUrl(path) { return String(S.cfg.projectUrl || '').replace(/\/+$/, '') + '/functions/v1/teacher-api' + path; }
+async function apiCall(path, body) {
+  const tok = (S.session && S.session.access_token) || '';
+  const r = await fetch(apiUrl(path), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', apikey: S.cfg.anonKey, Authorization: 'Bearer ' + tok },
+    body: JSON.stringify(body || {})
+  });
+  const txt = await r.text();
+  let d = {}; try { d = txt ? JSON.parse(txt) : {}; } catch (e) { d = { error: txt }; }
+  if (!r.ok) throw new Error(d.error || ('http ' + r.status));
+  return d;
+}
+function apiErr(code) {
+  const m = {
+    bad_uid: 'الكود مش موجود.', bad_password: 'كلمة السر غلط.', teacher_disabled: 'المعلم معطّل.',
+    not_admin: 'الحساب ده مش أدمن.', not_signed_in: 'لازم تدخل تاني.', missing_fields: 'ناقص بيانات.',
+    auth_error: 'مشكلة في إنشاء الحساب.', uid_exhausted: 'مش قادر أولّد كود فاضي، جرّب تاني.',
+    teacher_not_found: 'المعلم مش موجود.'
+  };
+  return m[code] || ('خطأ: ' + code);
+}
+
+/** جدول بيتحول كروت على الموبايل. */
+function renderTable(box, cols, rows, emptyText) {
+  box.innerHTML = '';
+  if (!rows || !rows.length) { box.appendChild(el('div', 'muted', emptyText || 'مفيش بيانات لسه.')); return; }
+  const t = el('table', 'tbl');
+  const thead = el('thead'); const hr = el('tr');
+  cols.forEach(c => hr.appendChild(el('th', null, c.label)));
+  thead.appendChild(hr); t.appendChild(thead);
+  const tb = el('tbody');
+  rows.forEach(r => {
+    const tr = el('tr');
+    cols.forEach(c => {
+      const td = el('td');
+      td.dataset.label = c.label;
+      if (c.cls) td.className = c.cls;
+      const v = c.render ? c.render(r) : r[c.key];
+      if (v instanceof Node) td.appendChild(v);
+      else td.textContent = (v == null || v === '') ? '—' : String(v);
+      tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); box.appendChild(t);
+}
+function pill(text, cls) { return el('span', 'pill' + (cls ? ' ' + cls : ''), text); }
+function actionCell(buttons) {
+  const td = el('td', 'acts');
+  buttons.forEach(b => { if (b) td.appendChild(b); });
+  return td;
+}
+function btn(label, cls, onclick) { const b = el('button', 'btn ' + (cls || 'sec') + ' sm', label); b.onclick = onclick; return b; }
+
+/* ---------------- الإعداد ---------------- */
+$('cfg-reload').addEventListener('click', () => location.reload());
+/* ---------------- الدخول ---------------- */
+async function initSupabase() {
+  try {
+    const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    S.sb = mod.createClient(S.cfg.projectUrl, S.cfg.anonKey, { auth: { persistSession: true } });
+  } catch (e) {
+    show('view-setup');
+    return;
+  }
+  S.sb.auth.onAuthStateChange((_e, session) => {
+    S.session = session;
+    if (session) enterApp(); else show('view-login');
+  });
+  const { data } = await S.sb.auth.getSession();
+  S.session = data && data.session;
+  if (S.session) await enterApp(); else show('view-login');
+}
+
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  showErr($('login-err'), '');
+  const email = $('login-email').value.trim();
+  const pass = $('login-pass').value;
+  if (!email || !pass) { showErr($('login-err'), 'اكتب الإيميل وكلمة السر.'); return; }
+  const b = $('btn-login'); b.disabled = true; b.textContent = 'بندخل...';
+  try {
+    const { error } = await S.sb.auth.signInWithPassword({ email, password: pass });
+    if (error) throw error;
+  } catch (err) {
+    const m = (err && (err.message || err.error_description)) || String(err);
+    showErr($('login-err'), /invalid/i.test(m) ? 'الإيميل أو كلمة السر غلط.' : m);
+  } finally { b.disabled = false; b.textContent = 'دخول'; }
+});
+
+
+
+/* ---------------- التطبيق ---------------- */
+async function enterApp() {
+  show('view-app');
+  const who = $('who'); who.innerHTML = '';
+  const email = (S.session && S.session.user && S.session.user.email) || '';
+  if (email) who.appendChild(el('span', null, email));
+  const out = el('button', 'btn sec sm', 'خروج');
+  out.onclick = async () => { await S.sb.auth.signOut(); S.session = null; show('view-login'); };
+  who.appendChild(out);
+  await loadOverview();
+  if (S.tab !== 'overview') await loadTab(S.tab);
+}
+
+const TABS = ['overview','curriculum','schools','students','classes','stats','monsters'];
+async function loadTab(name) {
+  S.tab = name;
+  if (name === 'overview') return loadOverview();
+  if (name === 'curriculum') return loadDocs();
+  if (name === 'schools') return Promise.all([loadSchools(), loadTeachers()]);
+  if (name === 'students') return loadStudents();
+  if (name === 'classes') return loadClasses();
+  if (name === 'stats') return loadStats();
+  if (name === 'monsters') return loadMonsters();
+}
+$('tabs').addEventListener('click', async (e) => {
+  const b = e.target.closest('.tab'); if (!b) return;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t === b));
+  TABS.forEach(n => { const p = $('tab-' + n); if (p) p.hidden = (n !== b.dataset.tab); });
+  showErr($('err-app'), '');
+  await loadTab(b.dataset.tab);
+});
+
+/* ---------------- نظرة عامة ---------------- */
+async function loadOverview() {
+  try {
+    const o = await rpc('admin_overview');
+    const box = $('ov-cards'); box.innerHTML = '';
+    const cards = [
+      ['وثائق منشورة', o.docs_published],
+      ['مستنية مراجعة (وثائق)', o.docs_pending],
+      ['مستنية مراجعة (أسئلة)', o.questions_pending],
+      ['معلمين', o.teachers],
+      ['فصول', o.classes],
+      ['طلبة', o.students],
+      ['محاولات', o.attempts],
+      ['مدارس', o.schools]
+    ];
+    cards.forEach(([k, v]) => {
+      const c = el('div', 'stat');
+      c.appendChild(el('div', 'k', k));
+      c.appendChild(el('div', 'v', String(v == null ? 0 : v)));
+      box.appendChild(c);
+    });
+    const weak = o.weakest || [];
+    const wbox = $('ov-weak');
+    if (!weak.length) { wbox.textContent = 'مفيش بيانات كفاية لسه.'; return; }
+    const list = el('div', 'list');
+    weak.forEach(w => {
+      const it = el('div', 'item');
+      it.appendChild(el('div', 't', (w.doc_id || '') + ' · سؤال ' + (w.question_id || '')));
+      const right = el('div', 'row');
+      right.appendChild(el('span', 'badge', w.tries + ' محاولة'));
+      right.appendChild(el('span', 'pill ' + (w.pct < 50 ? 'bad' : ''), w.pct + '% صح'));
+      it.appendChild(right);
+      list.appendChild(it);
+    });
+    wbox.innerHTML = ''; wbox.appendChild(list);
+  } catch (e) { appErr(e); }
+}
+
+/* ---------------- المنهج: الوثائق ---------------- */
+function statusPill(d) {
+  if (d.status === 'published') return pill('منشور', 'ok');
+  if (d.status === 'archived') return pill('مؤرشف', 'gray');
+  return pill('مسودة', 'gray');
+}
+function reviewPill(d) {
+  if (d.review_state === 'approved') return pill('موافق عليه', 'ok');
+  if (d.review_state === 'rejected') return pill('مرفوض', 'bad');
+  return pill('مستني', 'gray');
+}
+
+async function loadDocs() {
+  try {
+    const docs = await rpc('admin_docs_list');
+    S.docs = docs || [];
+    renderTable($('doc-list'), [
+      { label: 'العنوان', render: d => d.title },
+      { label: 'slug', cls: 'mono', render: d => d.slug },
+      { label: 'الترتيب', render: d => String(d.order_index) },
+      { label: 'الحالة', render: d => statusPill(d) },
+      { label: 'المراجعة', render: d => reviewPill(d) },
+      { label: 'أوامر', cls: 'acts', render: d => {
+          const wrap = el('div', 'acts');
+          wrap.appendChild(btn('تعديل', 'sec', () => openDocForm(d)));
+          wrap.appendChild(btn('الأسئلة', 'sec', () => openQuestions(d)));
+          wrap.appendChild(btn(d.review_state === 'approved' ? 'إلغاء الموافقة' : 'موافقة', 'sec',
+            () => review('doc', d.id, d.review_state === 'approved' ? 'pending' : 'approved')));
+          wrap.appendChild(btn(d.status === 'published' ? 'إلغاء النشر' : 'نشر', '', () => publish('doc', d.id, d.status !== 'published')));
+          wrap.appendChild(btn('حذف', 'danger', () => deleteDoc(d)));
+          return wrap;
+        } }
+    ], S.docs, 'مفيش وثائق لسه. ابدأ بـ«وثيقة جديدة».');
+  } catch (e) { appErr(e); }
+}
+
+async function review(kind, id, state) {
+  try {
+    await rpc('admin_review', { p_kind: kind, p_id: id, p_state: state });
+    await loadDocs(); if (S.doc) await openQuestions(S.doc);
+  } catch (e) { appErr(e); }
+}
+async function publish(kind, id, on) {
+  try {
+    await rpc('admin_publish', { p_kind: kind, p_id: id, p_on: on });
+    await loadDocs(); if (S.doc) await openQuestions(S.doc);
+  } catch (e) {
+    appErr(new Error(/needs_approval/.test(e.message) ? 'مش هينفع ينشر قبل الموافقة. وافق الأول وبعدين انشر.' : e.message));
+  }
+}
+
+async function deleteDoc(d) {
+  let n = 0;
+  try { const qs = await rpc('admin_questions_list', { p_doc_id: d.id }); n = (qs || []).length; } catch (e) {}
+  const msg = n
+    ? 'الوثيقة فيها ' + n + ' سؤال. لو حذفتها هتتشال معاها من اللوحة واللعبة (بس هتفضل في القاعدة). متأكد؟'
+    : 'متأكد؟ الوثيقة هتتشال من اللوحة واللعبة (بس هتفضل في القاعدة).';
+  if (!confirm(msg)) return;
+  try {
+    const removed = await rpc('admin_soft_delete', { p_kind: 'doc', p_id: d.id });
+    if (S.doc && S.doc.id === d.id) { S.doc = null; $('q-card').hidden = true; }
+    await loadDocs();
+    if (removed) appErr(new Error('اتشالت الوثيقة و' + removed + ' سؤال معاها.'));
+  } catch (e) { appErr(e); }
+}
+
+function openDocForm(d) {
+  S.doc = null;
+  $('q-card').hidden = true;
+  $('doc-form-card').hidden = false;
+  $('doc-form-card').dataset.id = d ? d.id : '';
+  $('doc-form-title').textContent = d ? 'تعديل وثيقة' : 'وثيقة جديدة';
+  $('doc-slug').value = d ? d.slug : '';
+  $('doc-title').value = d ? d.title : '';
+  $('doc-subject').value = d ? (d.subject || '') : '';
+  $('doc-grade').value = d && d.grade != null ? d.grade : '';
+  $('doc-order').value = d ? d.order_index : 0;
+  $('doc-status').value = d ? d.status : 'draft';
+  const lines = d && Array.isArray(d.body) ? d.body : (d && d.body && Array.isArray(d.body.lines) ? d.body.lines : []);
+  $('doc-body').value = lines.join('\n');
+  showErr($('doc-err'), '');
+  $('doc-form-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('doc-new').onclick = () => openDocForm(null);
+$('doc-cancel').onclick = () => { $('doc-form-card').hidden = true; };
+$('doc-refresh').onclick = () => loadDocs();
+$('doc-save').onclick = async () => {
+  showErr($('doc-err'), '');
+  const body = $('doc-body').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const id = $('doc-form-card').dataset.id || null;
+  try {
+    await rpc('admin_doc_save', {
+      p_id: id,
+      p_slug: $('doc-slug').value.trim(),
+      p_title: $('doc-title').value.trim(),
+      p_subject: $('doc-subject').value.trim() || null,
+      p_grade: $('doc-grade').value ? Number($('doc-grade').value) : null,
+      p_order: Number($('doc-order').value || 0),
+      p_body: body,
+      p_status: $('doc-status').value
+    });
+    $('doc-form-card').hidden = true;
+    await loadDocs();
+  } catch (e) {
+    showErr($('doc-err'), /needs_approval/.test(e.message)
+      ? 'مش هينفع ينشر قبل الموافقة. احفظه مسودة، وافق عليه، وبعدين انشر.'
+      : e.message);
+  }
+};
+
+/* ---------------- المنهج: الأسئلة ---------------- */
+async function openQuestions(d) {
+  S.doc = d;
+  $('q-card').hidden = false;
+  $('q-doc-name').textContent = d.title;
+  $('q-form').hidden = true;
+  $('q-list').textContent = 'بحمّل...';
+  try {
+    const qs = await rpc('admin_questions_list', { p_doc_id: d.id });
+    renderTable($('q-list'), [
+      { label: 'السؤال', render: q => q.prompt },
+      { label: 'الصعوبة', render: q => {
+          const sel = el('select');
+          [['', '— بدون —'], ['سهل', 'سهل'], ['متوسط', 'متوسط'], ['صعب', 'صعب']].forEach(([v, lbl]) => {
+            const o = el('option', null, lbl); o.value = v; if ((q.level || '') === v) o.selected = true; sel.appendChild(o);
+          });
+          sel.onchange = async () => {
+            try { await rpc('admin_question_set_level', { p_id: q.id, p_level: sel.value || null }); q.level = sel.value; }
+            catch (e) { appErr(e); }
+          };
+          return sel;
+        } },
+      { label: 'الترتيب', render: q => String(q.order_index) },
+      { label: 'الحالة', render: q => q.status === 'published' ? pill('منشور', 'ok') : pill('مسودة', 'gray') },
+      { label: 'المراجعة', render: q => q.review_state === 'approved' ? pill('موافق عليه', 'ok') : q.review_state === 'rejected' ? pill('مرفوض', 'bad') : pill('مستني', 'gray') },
+      { label: 'أوامر', cls: 'acts', render: q => {
+          const wrap = el('div', 'acts');
+          wrap.appendChild(btn('تعديل', 'sec', () => openQForm(q)));
+          wrap.appendChild(btn(q.review_state === 'approved' ? 'إلغاء الموافقة' : 'موافقة', 'sec',
+            () => review('question', q.id, q.review_state === 'approved' ? 'pending' : 'approved')));
+          wrap.appendChild(btn(q.status === 'published' ? 'إلغاء النشر' : 'نشر', '', () => publish('question', q.id, q.status !== 'published')));
+          wrap.appendChild(btn('حذف', 'danger', async () => {
+            if (!confirm('متأكد؟ السؤال هيتشال من اللوحة واللعبة (بس هيفضل في القاعدة).')) return;
+            try { await rpc('admin_soft_delete', { p_kind: 'question', p_id: q.id }); await openQuestions(S.doc); } catch (e) { appErr(e); }
+          }));
+          return wrap;
+        } }
+    ], qs, 'مفيش أسئلة لسه.');
+    $('q-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) { $('q-list').textContent = ''; appErr(e); }
+}
+
+function openQForm(q) {
+  S.q = q || null;
+  $('q-form').hidden = false;
+  $('q-form-title').textContent = q ? 'تعديل سؤال' : 'سؤال جديد';
+  $('q-prompt').value = q ? q.prompt : '';
+  $('q-choices').value = q && Array.isArray(q.choices) ? q.choices.join('\n') : '';
+  $('q-answer').value = q && q.answer_index != null ? Number(q.answer_index) + 1 : 1;
+  $('q-order').value = q ? q.order_index : 0;
+  $('q-level').value = q && q.level ? q.level : '';
+  $('q-exp').value = q ? (q.explanation || '') : '';
+  showErr($('q-err'), '');
+  $('q-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('q-new').onclick = () => openQForm(null);
+$('q-cancel').onclick = () => { $('q-form').hidden = true; };
+$('q-save').onclick = async () => {
+  showErr($('q-err'), '');
+  const choices = $('q-choices').value.split('\n').map(s => s.trim()).filter(Boolean);
+  if (!choices.length) { showErr($('q-err'), 'اكتب اختيار واحد على الأقل.'); return; }
+  try {
+    await rpc('admin_question_save', {
+      p_id: S.q ? S.q.id : null,
+      p_doc_id: S.doc.id,
+      p_order: Number($('q-order').value || 0),
+      p_prompt: $('q-prompt').value.trim(),
+      p_choices: choices,
+      p_answer: Math.max(0, Number($('q-answer').value || 1) - 1),
+      p_explanation: $('q-exp').value.trim() || null,
+      p_level: $('q-level').value || null,
+      p_status: 'draft'
+    });
+    $('q-form').hidden = true;
+    await openQuestions(S.doc);
+  } catch (e) { showErr($('q-err'), e.message); }
+};
+
+/* ---------------- المدارس والمعلمين ---------------- */
+async function loadSchools() {
+  try {
+    const rows = await rpc('admin_schools_list');
+    const sel = $('t-school');
+    sel.innerHTML = '<option value="">— بدون —</option>';
+    (rows || []).forEach(s => { const o = el('option', null, s.name); o.value = s.id; sel.appendChild(o); });
+    renderTable($('school-list'), [
+      { label: 'المدرسة', render: s => s.name },
+      { label: 'الحالة', render: s => s.archived ? pill('مؤرشفة', 'gray') : pill('شغالة', 'ok') },
+      { label: 'أوامر', cls: 'acts', render: s => {
+          const wrap = el('div', 'acts');
+          wrap.appendChild(btn(s.archived ? 'تفعيل' : 'أرشفة', 'sec', async () => {
+            try { await rpc('admin_school_save', { p_id: s.id, p_name: null, p_archived: !s.archived }); await loadSchools(); } catch (e) { appErr(e); }
+          }));
+          wrap.appendChild(btn('حذف', 'danger', async () => {
+            if (!confirm('متأكد؟ المدرسة هتتشال من اللوحة (وهتفضل في القاعدة).')) return;
+            try { await rpc('admin_soft_delete', { p_kind: 'school', p_id: s.id }); await loadSchools(); } catch (e) { appErr(e); }
+          }));
+          return wrap;
+        } }
+    ], rows, 'مفيش مدارس لسه.');
+  } catch (e) { appErr(e); }
+}
+$('school-add').onclick = async () => {
+  const name = $('school-name').value.trim();
+  if (!name) return;
+  try { await rpc('admin_school_save', { p_id: null, p_name: name, p_archived: false }); $('school-name').value = ''; await loadSchools(); }
+  catch (e) { appErr(e); }
+};
+$('school-refresh').onclick = () => loadSchools();
+
+const UID_ALPHA = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+function randCode(n) {
+  const b = new Uint8Array(n);
+  window.crypto.getRandomValues(b);
+  let s = '';
+  for (let i = 0; i < n; i++) s += UID_ALPHA[b[i] % UID_ALPHA.length];
+  return s;
+}
+function genUid() { return 'TCH-' + randCode(5); }
+function genPass() { return randCode(8); }
+function showTeacherResult(title, lines) {
+  const out = $('t-out');
+  out.hidden = false; out.innerHTML = '';
+  out.appendChild(el('div', 'h2', title));
+  lines.forEach(l => out.appendChild(el('div', 'mono', l)));
+  const cp = el('button', 'btn sec sm', 'انسخ');
+  cp.onclick = () => { try { navigator.clipboard.writeText(lines.join('\n')); cp.textContent = 'اتنسخ'; } catch (e) {} };
+  out.appendChild(cp);
+  out.appendChild(el('div', 'hint', 'سلّمهم للمعلم — كلمة السر مش هتتعرض تاني بعد ما تقفل الصفحة.'));
+}
+
+async function loadTeachers() {
+  try {
+    const rows = await rpc('admin_teachers_list');
+    renderTable($('t-list'), [
+      { label: 'الكود', cls: 'mono', render: r => r.uid || '—' },
+      { label: 'الاسم', render: r => r.full_name || '—' },
+      { label: 'المدرسة', render: r => r.school_name || '—' },
+      { label: 'الحالة', render: r => r.disabled ? pill('معطّل', 'bad') : pill('مفعّل', 'ok') },
+      { label: 'أوامر', cls: 'acts', render: r => {
+          const wrap = el('div', 'acts');
+          wrap.appendChild(btn('جدّد الـUID', 'sec', async () => {
+            if (!confirm('تجديد كود ' + (r.uid || '') + '؟ الكود القديم هيبقى مش شغال.')) return;
+            showErr($('t-err'), '');
+            try {
+              const res = await apiCall('/admin/teacher-rotate', { user_id: r.user_id });
+              showTeacherResult('اتجدّد كود المعلم', ['الكود الجديد: ' + res.uid]);
+              await loadTeachers();
+            } catch (e) { showErr($('t-err'), apiErr(e.message)); }
+          }));
+          wrap.appendChild(btn('كلمة سر جديدة', 'sec', async () => {
+            if (!confirm('تولّد كلمة سر جديدة لـ' + (r.full_name || r.uid || 'المعلم') + '؟')) return;
+            showErr($('t-err'), '');
+            try {
+              const res = await apiCall('/admin/teacher-password', { user_id: r.user_id });
+              showTeacherResult('كلمة سر جديدة', ['الكود: ' + (r.uid || '—'), 'كلمة السر: ' + res.password]);
+            } catch (e) { showErr($('t-err'), apiErr(e.message)); }
+          }));
+          wrap.appendChild(btn(r.disabled ? 'تفعيل' : 'تعطيل', 'sec', async () => {
+            try {
+              await rpc('admin_teacher_save', { p_user_id: r.user_id, p_school_id: r.school_id || null, p_full_name: r.full_name || null, p_disabled: !r.disabled });
+              await loadTeachers();
+            } catch (e) { appErr(e); }
+          }));
+          wrap.appendChild(btn('حذف', 'danger', async () => {
+            if (!confirm('متأكد؟ المعلم هيتشال من اللوحة ومش هيعرف يدخل (وهيفضل في القاعدة).')) return;
+            try { await rpc('admin_soft_delete', { p_kind: 'teacher', p_id: r.user_id }); await loadTeachers(); } catch (e) { appErr(e); }
+          }));
+          return wrap;
+        } }
+    ], rows, 'مفيش معلمين مسجلين لسه.');
+  } catch (e) { appErr(e); }
+}
+$('t-gen').onclick = () => { $('t-uid').value = genUid(); };
+$('t-genpass').onclick = () => { $('t-pass').value = genPass(); };
+$('t-save').onclick = async () => {
+  showErr($('t-err'), '');
+  const name = $('t-name').value.trim();
+  if (!name) { showErr($('t-err'), 'اكتب اسم المعلم.'); return; }
+  const b = $('t-save'); b.disabled = true; b.textContent = 'بنضيف...';
+  try {
+    const res = await apiCall('/admin/teacher-create', {
+      full_name: name,
+      school_id: $('t-school').value || null,
+      uid: $('t-uid').value.trim().toUpperCase() || null,
+      password: $('t-pass').value.trim() || null
+    });
+    $('t-uid').value = res.uid;
+    $('t-pass').value = res.password;
+    showTeacherResult('تمت إضافة المعلم', ['الكود: ' + res.uid, 'كلمة السر: ' + res.password]);
+    $('t-name').value = '';
+    await loadTeachers();
+  } catch (e) { showErr($('t-err'), apiErr(e.message)); }
+  finally { b.disabled = false; b.textContent = 'إضافة المعلم'; }
+};
+
+/* ---------------- الطلبة ---------------- */
+async function loadStudents() {
+  try {
+    const rows = await rpc('admin_students_list', { p_limit: 300 });
+    renderTable($('st-list'), [
+      { label: 'الطالب', render: s => s.display_name },
+      { label: 'الفصل', render: s => (s.class_name || '—') + (s.class_code ? ' · ' + s.class_code : '') },
+      { label: 'المعلم', render: s => s.teacher_name || '—' },
+      { label: 'محاولات', render: s => String(s.attempts || 0) },
+      { label: 'دقة', render: s => {
+          const t = Number(s.attempts || 0), c = Number(s.correct || 0);
+          const pct = t ? Math.round(100 * c / t) : 0;
+          const wrap = el('div', 'row');
+          wrap.appendChild(el('span', 'pill ' + (pct >= 70 ? 'ok' : pct < 40 ? 'bad' : ''), pct + '%'));
+          const bar = el('div', 'bar'); const i = el('i'); i.style.width = pct + '%'; bar.appendChild(i);
+          wrap.appendChild(bar);
+          return wrap;
+        } },
+      { label: 'إتقان', render: s => String(s.mastered || 0) },
+      { label: 'آخر نشاط', render: s => fmtDate(s.last_seen) }
+    ], rows, 'مفيش طلبة لسه.');
+  } catch (e) { appErr(e); }
+}
+$('st-refresh').onclick = () => loadStudents();
+
+/* ---------------- الفصول ---------------- */
+async function loadClasses() {
+  try {
+    const rows = await rpc('admin_classes_list');
+    renderTable($('cl-list'), [
+      { label: 'الكود', cls: 'mono', render: c => c.code },
+      { label: 'الفصل', render: c => c.name },
+      { label: 'المعلم', render: c => c.teacher_name || '—' },
+      { label: 'المدرسة', render: c => c.school_name || '—' },
+      { label: 'طلبة', render: c => String(c.students || 0) },
+      { label: 'محاولات', render: c => String(c.attempts || 0) },
+      { label: 'اتعمل', render: c => fmtDate(c.created_at) }
+    ], rows, 'مفيش فصول لسه.');
+  } catch (e) { appErr(e); }
+}
+$('cl-refresh').onclick = () => loadClasses();
+
+/* ---------------- الإحصاءات ---------------- */
+async function loadStats() {
+  try {
+    const s = await rpc('admin_stats');
+    const box = $('st-cards'); box.innerHTML = '';
+    [
+      ['محاولات', s.attempts],
+      ['متوسط الدقة', s.accuracy == null ? '—' : s.accuracy + '%'],
+      ['طلبة نشطين (٧ أيام)', s.active_7d],
+      ['فصول', s.classes],
+      ['وثائق', s.docs],
+      ['أسئلة', s.questions]
+    ].forEach(([k, v]) => {
+      const c = el('div', 'stat');
+      c.appendChild(el('div', 'k', k));
+      c.appendChild(el('div', 'v', String(v == null ? '—' : v)));
+      box.appendChild(c);
+    });
+
+    const days = s.by_day || [];
+    const max = Math.max(1, ...days.map(d => Number(d.n) || 0));
+    const chart = $('st-days'); chart.innerHTML = '';
+    const legend = $('st-legend'); legend.innerHTML = '';
+    days.forEach(d => {
+      const bar = el('div', 'd');
+      bar.style.height = Math.max(3, Math.round(100 * (Number(d.n) || 0) / max)) + '%';
+      bar.title = d.d + ': ' + d.n;
+      const lbl = el('span', null, d.d.slice(5));
+      bar.appendChild(lbl);
+      chart.appendChild(bar);
+    });
+    legend.appendChild(el('span', null, 'أقصى يوم: ' + max + ' محاولة'));
+
+    renderTable($('st-hard'), [
+      { label: 'الوثيقة', render: w => (w.title || w.slug || '—') },
+      { label: 'السؤال', render: w => w.q_text || w.question_id || '—' },
+      { label: 'محاولات', render: w => String(w.tries) },
+      { label: 'صح', render: w => pill(w.pct + '%', w.pct < 50 ? 'bad' : w.pct >= 80 ? 'ok' : '') }
+    ], s.hardest || [], 'مفيش بيانات كفاية لسه (محتاج ٣ محاولات على الأقل لكل سؤال).');
+
+    renderTable($('st-classes'), [
+      { label: 'الفصل', render: c => c.name },
+      { label: 'الكود', cls: 'mono', render: c => c.code },
+      { label: 'طلبة', render: c => String(c.students) },
+      { label: 'محاولات', render: c => String(c.attempts) }
+    ], s.top_classes || [], 'مفيش فصول فيها نشاط لسه.');
+  } catch (e) { appErr(e); }
+}
+
+/* ---------------- الوحوش ---------------- */
+const MODE_TEXT = {
+  lie: 'كذبة قبل السؤال', doubt: 'اختيارات متقاربة', rush: 'زرار استعجال',
+  noise: 'تشويش على الشاشة', envy: 'مقارنة بغيره', pride: 'غرور بعد الصح'
+};
+
+function fillMonsterForm(m) {
+  $('m-list').dataset.id = m ? m.id : '';
+  $('m-level').value = m ? m.level : 1;
+  $('m-attr').value = m ? (m.attribute || '') : '';
+  $('m-mode').value = m && m.mode ? m.mode : 'lie';
+  $('m-power').value = m ? m.power : 10;
+  $('m-gold').value = m && m.settings && m.settings.gold != null ? m.settings.gold : 0;
+  $('m-enabled').value = m ? String(m.enabled) : 'false';
+  $('m-slug').value = m ? m.slug : '';
+  $('m-notes').value = m ? (m.notes || '') : '';
+  showErr($('m-err'), '');
+}
+
+async function loadMonsters() {
+  try {
+    const rows = await rpc('admin_monsters_list');
+    renderTable($('m-list'), [
+      { label: 'الاسم', render: m => m.name },
+      { label: 'الصفة (داخلية)', render: m => {
+          const w = el('span', 'pill gray', m.attribute || '—');
+          return w;
+        } },
+      { label: 'التأثير', render: m => MODE_TEXT[m.mode] || (m.mode || '—') },
+      { label: 'القوة', render: m => String(m.power) },
+      { label: 'الذهب', render: m => String((m.settings && m.settings.gold) != null ? m.settings.gold : 0) },
+      { label: 'الحالة', render: m => m.enabled ? pill('شغال', 'ok') : pill('مقفول', 'gray') },
+      { label: 'أوامر', cls: 'acts', render: m => {
+          const wrap = el('div', 'acts');
+          wrap.appendChild(btn('تعديل', 'sec', () => fillMonsterForm(m)));
+          wrap.appendChild(btn(m.enabled ? 'إيقاف' : 'تشغيل', 'sec', async () => {
+            try {
+              await rpc('admin_monster_save', { p_id: m.id, p_enabled: !m.enabled, p_level: m.level });
+              await loadMonsters();
+            } catch (e) { appErr(e); }
+          }));
+          wrap.appendChild(btn('حذف', 'danger', async () => {
+            if (!confirm('متأكد؟ الوحش هيتشال من اللوحة واللعبة (وهيفضل في القاعدة).')) return;
+            try { await rpc('admin_soft_delete', { p_kind: 'monster', p_id: m.id }); await loadMonsters(); } catch (e) { appErr(e); }
+          }));
+          return wrap;
+        } }
+    ], rows, 'مفيش وحوش لسه.');
+  } catch (e) { appErr(e); }
+}
+$('m-refresh').onclick = () => loadMonsters();
+$('m-new').onclick = () => fillMonsterForm(null);
+$('m-save').onclick = async () => {
+  showErr($('m-err'), '');
+  const slug = $('m-slug').value.trim();
+  if (!slug) { showErr($('m-err'), 'اكتب الـslug (إنجليزي).'); return; }
+  try {
+    await rpc('admin_monster_save', {
+      p_id: $('m-list').dataset.id || null,
+      p_slug: slug,
+      p_level: Number($('m-level').value || 1),
+      p_enabled: $('m-enabled').value === 'true',
+      p_power: Number($('m-power').value || 1),
+      p_attribute: $('m-attr').value.trim() || null,
+      p_mode: $('m-mode').value || null,
+      p_gold: $('m-gold').value === '' ? null : Number($('m-gold').value),
+      p_notes: $('m-notes').value.trim() || null
+    });
+    fillMonsterForm(null);
+    await loadMonsters();
+    showErr($('m-err'), '');
+  } catch (e) { showErr($('m-err'), e.message); }
+};
+
+/* ---------------- الإقلاع ---------------- */
+(async function boot() {
+  const saved = loadCfg();
+  S.cfg = (saved && saved.projectUrl && saved.anonKey) ? saved : DEFAULT_CFG;
+  saveCfg(S.cfg);
+  await initSupabase();
+})();
+</script>
+</body>
+</html>
