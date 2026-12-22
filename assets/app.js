@@ -230,6 +230,7 @@ const ADMIN_NAV = [
   ['classes', 'الفصول'],
   ['plans', 'الباقات'],
   ['settings', 'الإعدادات'],
+  ['space', 'المساحة'],
   ['docs', 'المنهج'],
   ['books', 'الكتب'],
   ['teachers', 'المعلمون'],
@@ -261,7 +262,7 @@ function buildNav() {
 const TITLES = {
   overview: 'نظرة عامة', students: 'الطلاب', classes: 'الفصول', docs: 'المنهج',
   books: 'الكتب', teachers: 'المعلمون', schools: 'المدارس', stats: 'الإحصائيات',
-  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات', 'settings': 'الإعدادات',
+  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات', 'settings': 'الإعدادات', 'space': 'المساحة',
   't-curriculum': 'المنهج'
 };
 
@@ -473,6 +474,43 @@ function moveStudent(r) {
     }));
   });
 }
+
+SCREENS.space = async (host) => {
+  const [rows, tot] = await Promise.all([rpc('admin_space_report'), rpc('admin_space_total')]);
+  host.innerHTML = '';
+  const kb = (b) => {
+    const n = Number(b || 0);
+    if (n >= 1048576) return (Math.round(n / 104857.6) / 10) + ' ميجا';
+    if (n >= 1024) return Math.round(n / 1024) + ' كيلو';
+    return n + ' بايت';
+  };
+  const head = el('div', 'row');
+  head.appendChild(btn('تحديث', 'sec', () => go('space')));
+  const c = card('المساحة — تقديري', head);
+  const db = Number((tot && tot.db_bytes) || 0);
+  const lim = Number((tot && tot.free_plan_db_limit_bytes) || 524288000);
+  const pct = lim ? Math.min(100, Math.round(100 * db / lim)) : 0;
+  const box = el('div', 'planbox');
+  box.appendChild(el('div', 'planname', kb(db) + ' من ' + kb(lim)));
+  const bar = el('div');
+  bar.style.cssText = 'height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:8px';
+  const fill = el('div');
+  fill.style.cssText = 'height:100%;width:' + pct + '%;background:' + (pct > 80 ? '#d9534f' : '#d4af37');
+  bar.appendChild(fill); box.appendChild(bar);
+  box.appendChild(el('div', 'sub', pct + '% من حد الخطة المجانية (500 ميجا) — الأرقام تقديرية: بدون الفهارس ولا المحتوى المشترك'));
+  c.appendChild(box);
+  const t = el('div'); t.style.marginTop = '10px'; c.appendChild(t);
+  table(t, [
+    { label: 'المعلم', render: r => (r.teacher_name || '—') + (r.teacher_uid ? ' · ' + r.teacher_uid : '') },
+    { label: 'طلاب', render: r => String(num(r.students)) },
+    { label: 'بيانات الطلاب', render: r => kb(r.student_bytes) },
+    { label: 'المحاولات', render: r => kb(r.attempt_bytes) },
+    { label: 'حالة اللعبة', render: r => kb(r.state_bytes) },
+    { label: 'الإتقان', render: r => kb(r.mastery_bytes) },
+    { label: 'الإجمالي التقديري', render: r => kb(r.total_bytes) }
+  ], rows, 'مفيش معلمين لسه.');
+  host.appendChild(c);
+};
 
 SCREENS.settings = async (host) => {
   const s = await rpc('admin_settings_get');
