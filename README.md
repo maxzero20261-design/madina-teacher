@@ -16,9 +16,21 @@
 | `assets/config.js` | إعدادات الاتصال بـSupabase (project URL + publishable key). |
 | `schema.sql` | المخطط الكامل مصدَّر من القاعدة الحية (٢٠ جدول + الدوال + RLS + الصلاحيات). |
 | `SCHEMA_ORDER.md` | ترتيب تنفيذ ملفات القاعدة. |
-| `migration_v2…v14.sql` | تاريخ التنفيذ — متتدمجش ولا تتشال. |
+| `migration_v2…v15.sql` | تاريخ التنفيذ — متتدمجش ولا تتشال. |
 | `import_batch1_grade1.sql` | سجل دفعة محتوى الصف الأول. |
 | `teacher-api-index.ts` | مصدر دالة الحافة `teacher-api` (دخول المعلم/الطالب، الفصول، التقارير). |
 
 ## ترتيب تنفيذ القاعدة
-`schema.sql` ← `migration_v2.sql` ← … ← `migration_v14.sql` (التفاصيل في `SCHEMA_ORDER.md`).
+`schema.sql` ← `migration_v2.sql` ← … ← `migration_v15.sql` (التفاصيل في `SCHEMA_ORDER.md`).
+
+## قاعدة الإصدار (مهمة — متتكسرش)
+`app.html` بيحمّل الملفات بإصدار: `assets/app.js?v=NN` و`assets/app.css?v=NN` و`assets/admin.css?v=NN`.
+
+**أي تعديل على `app.js` أو `app.css` أو `admin.css` لازم يزوّد الرقم `NN` في `app.html`، والرقم الجديد يتحدّث في نفس الكوميت.**
+لو الرقم مااتغيّرش، المتصفح بيكمّل على النسخة القديمة من الكاش، والتعديل مايبانش — وده عيب صامت أصعب من أي خطأ ظاهر.
+
+## ملفات مساعدة
+| الملف | الاستخدام |
+| --- | --- |
+| `migration_v15.sql` | عدّادات «نظرة عامة» بتستثني المؤرشف والمحذوف (docs/teachers/schools). |
+| `cleanup_test_rows.sql` | مسح نهائي لسجلات الاختبار المؤرشفة (وثيقة/وحش/مدرسة/معلم تجريبي + حساب الـAuth). بيتنفذ مرة واحدة. |
