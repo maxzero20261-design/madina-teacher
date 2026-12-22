@@ -892,7 +892,7 @@ SCREENS.farm = async (host) => {
   const [over, def] = await Promise.all([gameOverrides(), gameDefaults()]);
   const farm = Object.assign({}, (def && def.farm) || {}, over.farm || {});
   const crops = Array.isArray(farm.crops) ? farm.crops.slice() : [];
-  const fqs = Array.isArray(farm.questions) ? farm.questions.slice() : [];
+  const fqRows = fqFromGroups(farm.questions);
   const missions = Array.isArray(over.missions) ? over.missions.slice()
     : (Array.isArray(def && def.missions) ? def.missions.slice() : []);
   const editedFarm = !!(over.farm), editedMis = !!over.missions;
@@ -900,7 +900,7 @@ SCREENS.farm = async (host) => {
   host.innerHTML = '';
 
   const head1 = el('div', 'row');
-  head1.appendChild(btn('محصول جديد', '', () => cropForm(null, crops, fqs, farm)));
+  head1.appendChild(btn('محصول جديد', '', () => cropForm(null, crops, farm)));
   if (editedFarm) head1.appendChild(btn('رجّع الأصل', 'sec', async () => {
     if (!confirm('هيتمسح تعديل الأرض كله وترجع للنسخة الأصلية. متأكد؟')) return;
     await rpc('admin_game_config_delete', { p_key: 'farm' }); toast('رجع الأصل'); await go('farm');
@@ -919,7 +919,7 @@ SCREENS.farm = async (host) => {
     { label: 'المسافات', render: x => x.spacing || '—' },
     { label: '', cls: 'acts', render: x => {
         const w = el('div', 'acts');
-        w.appendChild(btn('تعديل', 'sec', () => cropForm(x, crops, fqs, farm)));
+        w.appendChild(btn('تعديل', 'sec', () => cropForm(x, crops, farm)));
         w.appendChild(btn('حذف', 'danger', async () => {
           if (!confirm('حذف ' + (x.name || x.id) + '؟')) return;
           await saveSection('farm', Object.assign({}, farm, { crops: crops.filter(y => y !== x) }));
@@ -930,24 +930,25 @@ SCREENS.farm = async (host) => {
   host.appendChild(c1);
 
   const head2 = el('div', 'row');
-  head2.appendChild(btn('سؤال جديد', '', () => fqForm(null, crops, fqs, farm)));
+  head2.appendChild(btn('سؤال جديد', '', () => fqForm(null, fqRows, farm)));
   const c2 = card('أسئلة الأرض', head2);
   const b2 = el('div'); b2.style.marginTop = '6px'; c2.appendChild(b2);
   table(b2, [
+    { label: 'المجموعة', render: x => x.__g },
     { label: 'السؤال', render: x => x.q },
     { label: 'الاختيارات', render: x => (Array.isArray(x.a) ? x.a.join(' / ') : '') },
     { label: 'الصح', render: x => (Array.isArray(x.a) && x.a[num(x.c)] != null ? x.a[num(x.c)] : '—') },
     { label: 'ليه', render: x => x.why || '—' },
     { label: '', cls: 'acts', render: x => {
         const w = el('div', 'acts');
-        w.appendChild(btn('تعديل', 'sec', () => fqForm(x, crops, fqs, farm)));
+        w.appendChild(btn('تعديل', 'sec', () => fqForm(x, fqRows, farm)));
         w.appendChild(btn('حذف', 'danger', async () => {
           if (!confirm('حذف السؤال؟')) return;
-          await saveSection('farm', Object.assign({}, farm, { questions: fqs.filter(y => y !== x) }));
+          await saveSection('farm', Object.assign({}, farm, { questions: fqToGroups(fqRows.filter(y => y !== x)) }));
         }));
         return w;
       } }
-  ], fqs, 'مفيش أسئلة — دوس «سؤال جديد».');
+  ], fqRows, 'مفيش أسئلة — دوس «سؤال جديد».');
   host.appendChild(c2);
 
   const head3 = el('div', 'row');
@@ -982,7 +983,7 @@ SCREENS.farm = async (host) => {
   host.appendChild(note);
 };
 
-function cropForm(c, crops, fqs, farmBase) {
+function cropForm(c, crops, farmBase) {
   modal(c ? 'تعديل محصول' : 'محصول جديد', (body) => {
     const id = field(body, 'المعرّف (إنجليزي)', input('text', c ? c.id : ''));
     id.dir = 'ltr';
@@ -1017,8 +1018,30 @@ function cropForm(c, crops, fqs, farmBase) {
   });
 }
 
-function fqForm(q, crops, fqs, farmBase) {
+function fqFromGroups(g) {
+  const rows = [];
+  if (g && typeof g === 'object' && !Array.isArray(g)) {
+    Object.keys(g).forEach(k => {
+      (Array.isArray(g[k]) ? g[k] : []).forEach(it => rows.push(Object.assign({ __g: k }, it)));
+    });
+  }
+  return rows;
+}
+
+function fqToGroups(rows) {
+  const out = {};
+  rows.forEach(r => {
+    const g = r.__g || 'عام';
+    if (!out[g]) out[g] = [];
+    out[g].push({ q: r.q, a: r.a, c: r.c, why: r.why });
+  });
+  return out;
+}
+
+function fqForm(q, fqRows, farmBase) {
   modal(q ? 'تعديل سؤال الأرض' : 'سؤال أرض جديد', (body) => {
+    const grp = field(body, 'المجموعة (إنجليزي — مثال: soil)', input('text', q ? q.__g : (fqRows[0] ? fqRows[0].__g : 'soil')));
+    grp.dir = 'ltr';
     const qq = field(body, 'السؤال', textarea(q ? q.q : '', 2));
     const opts = [0, 1, 2, 3].map(k => field(body, 'الاختيار ' + (k + 1), input('text', q && q.a ? (q.a[k] || '') : '')));
     const correct = field(body, 'رقم الاختيار الصح (١ لـ٤)', input('number', q ? (num(q.c) + 1) : 1));
@@ -1028,12 +1051,14 @@ function fqForm(q, crops, fqs, farmBase) {
       const b = ev.target; showErr(err, '');
       const text = (qq.value || '').trim();
       const a = opts.map(o => (o.value || '').trim());
+      const g = (grp.value || '').trim();
+      if (!g) { showErr(err, 'اكتب اسم المجموعة (إنجليزي).'); return; }
       if (!text || a.some(x => !x)) { showErr(err, 'السؤال والاختيارات الأربعة مطلوبين.'); return; }
       const cIdx = Math.min(3, Math.max(0, Number(correct.value || 1) - 1));
       b.disabled = true;
-      const item = { q: text, a: a, c: cIdx, why: (why.value || '').trim() };
-      const next = q ? fqs.map(x => x === q ? item : x) : fqs.concat([item]);
-      try { await saveSection('farm', Object.assign({}, farmBase, { questions: next })); }
+      const item = { __g: g, q: text, a: a, c: cIdx, why: (why.value || '').trim() };
+      const next = q ? fqRows.map(x => x === q ? item : x) : fqRows.concat([item]);
+      try { await saveSection('farm', Object.assign({}, farmBase, { questions: fqToGroups(next) })); }
       catch (e) { showErr(err, errText(e)); b.disabled = false; }
     }));
   });
