@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>مدينة العلم — لوحة الإدارة</title>
+<style>
+  :root{
+    --ink:#16323f; --muted:#5f727a; --line:#e3e9ea; --bg:#f5f7f7; --card:#fff;
+    --accent:#0e7c66; --accent-2:#0b5c4d; --soft:#eef7f4; --warn:#b3261e; --gold:#a97b0a;
+    --shadow:0 1px 2px rgba(16,40,50,.06), 0 8px 24px rgba(16,40,50,.06);
+    --r:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink); font-size:15px; line-height:1.6;
+    font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;font-size:inherit;cursor:pointer}
+  button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+  input,select{font-family:inherit;font-size:inherit}
+  a{color:var(--accent)}
+  .mono{font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace}
+  [hidden]{display:none !important}
+
+  /* ---------- الشريط العلوي ---------- */
+  .bar{
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:14px 22px;background:#fff;border-bottom:1px solid var(--line);
+    position:sticky;top:0;z-index:20;
+  }
+  .brand{display:flex;align-items:baseline;gap:10px;font-weight:800;font-size:17px}
+  .brand span{font-weight:500;font-size:13.5px;color:var(--muted)}
+  .who{display:flex;align-items:center;gap:12px;font-size:13.5px;color:var(--muted)}
+  .who b{color:var(--ink);font-weight:600}
+
+  /* ---------- عناصر عامة ---------- */
+  .btn{
+    border:0;border-radius:11px;padding:10px 16px;font-weight:600;
+    background:var(--accent);color:#fff;transition:background .15s;
+  }
+  .btn:hover{background:var(--accent-2)}
+  .btn:disabled{opacity:.55;cursor:default}
+  .btn.ghost{background:var(--soft);color:var(--accent-2)}
+  .btn.ghost:hover{background:#e2f0ec}
+  .btn.quiet{background:transparent;color:var(--muted);border:1px solid var(--line)}
+  .btn.quiet:hover{background:#fff;color:var(--ink)}
+  .btn.sm{padding:7px 12px;font-size:13.5px;border-radius:9px}
+  .btn.danger{background:#fdecea;color:var(--warn)}
+  .btn.danger:hover{background:#fbdad6}
+  .field{display:block;margin-bottom:14px}
+  .field label{display:block;font-size:13px;font-weight:600;color:#3d545d;margin-bottom:6px}
+  .field input,.field select{
+    width:100%;padding:11px 12px;border:1.5px solid #d5dee0;border-radius:11px;
+    background:#fbfcfc;color:var(--ink);
+  }
+  .field input:focus,.field select:focus{outline:none;border-color:var(--accent);background:#fff}
+  .field .hint{font-size:12.5px;color:var(--muted);margin-top:5px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+  .pad{padding:20px}
+  .center{max-width:520px;margin:6vh auto;padding:0 20px}
+  .h1{font-size:22px;font-weight:800;margin:0 0 6px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 20px}
+  .err{
+    background:#fdecea;color:var(--warn);border-radius:11px;padding:10px 13px;
+    font-size:13.5px;margin-bottom:14px;line-height:1.55
+  }
+  .okbox{background:var(--soft);color:var(--accent-2);border-radius:11px;padding:10px 13px;font-size:13.5px}
+  .note{font-size:12.5px;color:var(--muted);line-height:1.65}
+
+  /* ---------- شاشة الإعداد ---------- */
+  .steps{counter-reset:s;margin:0 0 18px;padding:0;list-style:none}
+  .steps li{counter-increment:s;display:flex;gap:9px;align-items:flex-start;margin-bottom:8px;font-size:13.5px;color:#3d545d;line-height:1.55}
+  .steps li:before{
+    content:counter(s);flex:0 0 auto;width:21px;height:21px;border-radius:50%;margin-top:1px;
+    background:var(--soft);color:var(--accent-2);font-size:12px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+  }
+
+  /* ---------- التطبيق ---------- */
+  .app{display:grid;grid-template-columns:290px 1fr;gap:22px;padding:22px;max-width:1280px;margin:0 auto;align-items:start}
+  @media(max-width:860px){.app{grid-template-columns:1fr;padding:14px;gap:14px}}
+  .side{display:flex;flex-direction:column;gap:14px;position:sticky;top:78px}
+  @media(max-width:860px){.side{position:static}}
+  .side h2{font-size:13px;font-weight:700;color:var(--muted);margin:0 0 10px;letter-spacing:.02em}
+  .clist{display:flex;flex-direction:column;gap:8px}
+  .crow{
+    text-align:right;background:#fff;border:1.5px solid var(--line);border-radius:12px;
+    padding:11px 13px;width:100%;display:block;transition:border-color .15s,background .15s;
+  }
+  .crow:hover{border-color:#bcd6ce}
+  .crow.on{border-color:var(--accent);background:var(--soft)}
+  .crow .nm{font-weight:700;font-size:14.5px;display:block;margin-bottom:3px}
+  .crow .mt{font-size:12.5px;color:var(--muted);display:flex;gap:9px;align-items:center}
+  .code-pill{
+    font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em;font-weight:700;
+    background:#eef1f2;border-radius:6px;padding:1px 6px;color:#3d545d;font-size:12px;direction:ltr
+  }
+  .empty{
+    text-align:center;color:var(--muted);font-size:13.5px;padding:26px 14px;
+    border:1.5px dashed #d5dee0;border-radius:12px;line-height:1.7
+  }
+
+  .chead{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:space-between;margin-bottom:18px}
+  .chead h1{font-size:21px;font-weight:800;margin:0 0 4px}
+  .chead .met{font-size:13px;color:var(--muted)}
+  .joincode{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+  .joincode .lbl{font-size:12px;color:var(--muted);font-weight:600}
+  .joincode .big{
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:27px;font-weight:800;
+    letter-spacing:.2em;color:var(--accent-2);background:var(--soft);border:1.5px dashed #9ecfc3;
+    border-radius:12px;padding:6px 14px;direction:ltr;
+  }
+  .joincode .row{display:flex;gap:8px;flex-wrap:wrap}
+
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+  @media(max-width:620px){.stats{grid-template-columns:1fr}}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px 15px}
+  .stat .k{font-size:12.5px;color:var(--muted);margin-bottom:3px}
+  .stat .v{font-size:22px;font-weight:800;letter-spacing:-.01em}
+  .stat .v small{font-size:13px;font-weight:600;color:var(--muted)}
+
+  .tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:0}
+  .tab{
+    background:none;border:0;border-bottom:2.5px solid transparent;padding:10px 14px;
+    font-weight:600;color:var(--muted);font-size:14px;margin-bottom:-1px
+  }
+  .tab.on{color:var(--accent-2);border-bottom-color:var(--accent)}
+  .tbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 0 12px}
+  .tbar .note{margin:0}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  thead th{
+    text-align:right;font-size:12px;font-weight:700;color:var(--muted);
+    padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap
+  }
+  tbody td{padding:10px;border-bottom:1px solid #eef2f3;vertical-align:middle}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:#fafcfc}
+  td.num,th.num{text-align:center;font-variant-numeric:tabular-nums}
+  .namecell{font-weight:600}
+  .dim{color:var(--muted);font-size:12.5px}
+  .mbar{display:inline-block;width:56px;height:6px;border-radius:99px;background:#e8eef0;overflow:hidden;vertical-align:middle;margin-inline-start:6px}
+  .mbar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+  .qtext{max-width:420px;line-height:1.5}
+  .qid{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:var(--muted);direction:ltr;display:block}
+  .pill{display:inline-block;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 8px}
+  .pill.hot{background:#fdecea;color:var(--warn)}
+  .pill.warm{background:#fff4e0;color:var(--gold)}
+  .pill.cool{background:var(--soft);color:var(--accent-2)}
+
+  .tblwrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+
+  /* ---------- المودال ---------- */
+  .modal-back{
+    position:fixed;inset:0;background:rgba(12,26,32,.5);display:flex;align-items:center;
+    justify-content:center;padding:18px;z-index:60
+  }
+  .modal{background:#fff;border-radius:18px;max-width:460px;width:100%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.3);max-height:90vh;overflow:auto}
+  .modal h3{margin:0 0 6px;font-size:18px;font-weight:800}
+  .modal .x{position:absolute}
+  .mhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .xbtn{background:none;border:0;font-size:24px;line-height:1;color:#8b9aa0;padding:0 2px}
+  .bigcode{
+    direction:ltr;text-align:center;font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:32px;font-weight:800;letter-spacing:.18em;color:var(--accent-2);
+    background:var(--soft);border:1.5px dashed #9ecfc3;border-radius:14px;padding:15px 8px;
+    margin:14px 0 10px;user-select:all;-webkit-user-select:all
+  }
+  .warnbox{background:#fff7e6;border:1px solid #f0d9a8;color:#7a5a12;border-radius:11px;padding:10px 12px;font-size:13px;line-height:1.6}
+  .modal .actions{display:flex;gap:9px;margin-top:16px}
+  .modal .actions .btn{flex:1}
+  .toast{
+    position:fixed;bottom:18px;inset-inline-start:18px;background:var(--ink);color:#fff;
+    padding:11px 16px;border-radius:11px;font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.25);
+    z-index:80;opacity:0;transform:translateY(8px);transition:opacity .18s,transform .18s;pointer-events:none
+  }
+  .toast.on{opacity:1;transform:translateY(0)}
+  .toast.bad{background:var(--warn)}
+  .spin{display:inline-block;width:15px;height:15px;border:2px solid #cfdadc;border-top-color:var(--accent);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-3px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .loading{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:13.5px;padding:26px 4px}
+  .demo-banner{background:#fff7e6;border-bottom:1px solid #f0d9a8;color:#7a5a12;font-size:13px;padding:8px 22px;text-align:center}
+  .tabpane{padding-top:18px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  .big{font-size:26px;font-weight:800;color:var(--accent-2)}
+  .muted{color:var(--muted)}
+  .tbl{width:100%;border-collapse:collapse;font-size:14px}
+  .tbl th,.tbl td{text-align:right;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .tbl th{color:var(--muted);font-weight:600}
+  .tbl td .btn{margin-inline-start:6px}
+  textarea{width:100%;font-family:inherit;font-size:14px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="wrap bar-in">
+    <div class="brand">
+      <span class="logo">◈</span>
+      <div>
+        <div class="brand-name">مدينة العلم</div>
+        <div class="brand-sub">لوحة الإدارة</div>
+      </div>
+    </div>
+    <div class="who" id="who"></div>
+  </div>
+</header>
+
+<main class="wrap" style="padding:26px 18px 80px">
+
+<!-- ١) الإعداد -->
+<section id="view-setup" class="center" hidden>
+  <div class="card pad">
+    <h1 class="h1">ربط اللوحة بالمشروع</h1>
+    <p class="sub">مرة واحدة بس. القيمتين دول من مشروع Supabase، ومش أسرار.</p>
+    <div class="field">
+      <label for="cfg-url">Project URL</label>
+      <input id="cfg-url" class="mono" dir="ltr" placeholder="https://xxxxxxxx.supabase.co" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="cfg-key">المفتاح العام (publishable / anon)</label>
+      <input id="cfg-key" class="mono" dir="ltr" placeholder="sb_publishable_..." autocomplete="off" spellcheck="false">
+    </div>
+    <div id="setup-err" class="err" hidden></div>
+    <button class="btn" id="cfg-save" style="width:100%">حفظ وفحص الاتصال</button>
+  </div>
+</section>
+
+<!-- ٢) الدخول -->
+<section id="view-login" class="center" hidden>
+  <div class="card pad" style="text-align:center">
+    <h1 class="h1">دخول الإدارة</h1>
+    <p class="sub">بإيميل وكلمة سر. الحساب بيتعمل من الإدارة — مفيش تسجيل مفتوح.</p>
+    <form id="login-form">
+      <div class="field">
+        <label for="login-email">الإيميل</label>
+        <input id="login-email" class="mono" dir="ltr" type="email" autocomplete="username" spellcheck="false" required>
+      </div>
+      <div class="field">
+        <label for="login-pass">كلمة السر</label>
+        <input id="login-pass" class="mono" dir="ltr" type="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn" id="btn-login" type="submit" style="width:100%;padding:13px">دخول</button>
+    </form>
+    <div id="login-err" class="err" style="margin-top:16px" hidden></div>
+  </div>
+</section>
+
+<!-- ٣) التطبيق -->
+<section id="view-app" hidden>
+  <div class="tabs" id="tabs">
+    <button class="tab on" data-tab="overview">نظرة عامة</button>
+    <button class="tab" data-tab="curriculum">المنهج</button>
+    <button class="tab" data-tab="schools">المدارس والمعلمين</button>
+    <button class="tab" data-tab="monsters">الوحوش</button>
+  </div>
+
+  <div id="err-app" class="err" hidden></div>
+
+  <!-- نظرة عامة -->
+  <div id="tab-overview" class="tabpane">
+    <div class="grid" id="ov-cards"></div>
+    <div class="card pad" style="margin-top:16px">
+      <h2 class="h2">أضعف الأسئلة (٣ محاولات أو أكتر)</h2>
+      <div id="ov-weak" class="muted">بحمّل...</div>
+    </div>
+  </div>
+
+  <!-- المنهج -->
+  <div id="tab-curriculum" class="tabpane" hidden>
+    <div class="card pad">
+      <h2 class="h2">الوثائق</h2>
+      <div class="row">
+        <button class="btn sm" id="doc-new">وثيقة جديدة</button>
+        <button class="btn quiet sm" id="doc-refresh">تحديث</button>
+      </div>
+      <div id="doc-list" class="muted" style="margin-top:12px">بحمّل...</div>
+    </div>
+
+    <div class="card pad" id="doc-form-card" hidden style="margin-top:16px">
+      <h2 class="h2" id="doc-form-title">وثيقة جديدة</h2>
+      <div class="grid2">
+        <div class="field"><label>الـslug (إنجليزي، فريد)</label><input id="doc-slug" class="mono" dir="ltr"></div>
+        <div class="field"><label>العنوان</label><input id="doc-title"></div>
+        <div class="field"><label>المادة</label><input id="doc-subject" placeholder="عربي / دين / ..."></div>
+        <div class="field"><label>الصف</label><input id="doc-grade" type="number" dir="ltr"></div>
+        <div class="field"><label>الترتيب في المدينة</label><input id="doc-order" type="number" dir="ltr" value="0"></div>
+        <div class="field"><label>الحالة</label>
+          <select id="doc-status"><option value="draft">مسودة</option><option value="published">منشور</option><option value="archived">مؤرشف</option></select>
+        </div>
+      </div>
+      <div class="field"><label>محتوى الوثيقة (JSON)</label><textarea id="doc-body" class="mono" dir="ltr" rows="6">{}</textarea></div>
+      <div class="row">
+        <button class="btn" id="doc-save">حفظ</button>
+        <button class="btn quiet" id="doc-cancel">إلغاء</button>
+      </div>
+      <div id="doc-err" class="err" hidden></div>
+    </div>
+
+    <div class="card pad" id="q-card" hidden style="margin-top:16px">
+      <h2 class="h2">أسئلة الوثيقة: <span id="q-doc-name"></span></h2>
+      <div class="row"><button class="btn sm" id="q-new">سؤال جديد</button></div>
+      <div id="q-list" class="muted" style="margin-top:12px">اختار وثيقة من فوق.</div>
+
+      <div id="q-form" hidden style="margin-top:16px;border-top:1px solid var(--line);padding-top:16px">
+        <h3 class="h2" id="q-form-title">سؤال جديد</h3>
+        <div class="field"><label>نص السؤال</label><input id="q-prompt"></div>
+        <div class="field"><label>الاختيارات (كل اختيار في سطر)</label><textarea id="q-choices" rows="4"></textarea></div>
+        <div class="grid2">
+          <div class="field"><label>رقم الإجابة الصحيحة (يبدأ من ١)</label><input id="q-answer" type="number" dir="ltr" value="1"></div>
+          <div class="field"><label>الترتيب</label><input id="q-order" type="number" dir="ltr" value="0"></div>
+        </div>
+        <div class="field"><label>الشرح (اختياري)</label><input id="q-exp"></div>
+        <div class="row">
+          <button class="btn" id="q-save">حفظ السؤال</button>
+          <button class="btn quiet" id="q-cancel">إلغاء</button>
+        </div>
+        <div id="q-err" class="err" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- المدارس والمعلمين -->
+  <div id="tab-schools" class="tabpane" hidden>
+    <div class="card pad">
+      <h2 class="h2">المدارس</h2>
+      <div class="row">
+        <input id="school-name" placeholder="اسم المدرسة" style="max-width:280px">
+        <button class="btn sm" id="school-add">إضافة مدرسة</button>
+        <button class="btn quiet sm" id="school-refresh">تحديث</button>
+      </div>
+      <div id="school-list" class="muted" style="margin-top:12px">بحمّل...</div>
+    </div>
+
+    <div class="card pad" style="margin-top:16px">
+      <h2 class="h2">المعلمين</h2>
+      <p class="hint">لإضافة معلم: أنشئ حسابه من Supabase (Authentication → Users → Create user) وبعدين الصق الـUID هنا. إعادة تعيين الباسورد من نفس الصفحة.</p>
+      <div class="grid2">
+        <div class="field"><label>UID المعلم</label><input id="t-uid" class="mono" dir="ltr" placeholder="00000000-0000-0000-0000-000000000000"></div>
+        <div class="field"><label>الاسم</label><input id="t-name"></div>
+        <div class="field"><label>المدرسة</label><select id="t-school"><option value="">— بدون —</option></select></div>
+        <div class="field"><label>الحالة</label><select id="t-disabled"><option value="false">مفعّل</option><option value="true">معطّل</option></select></div>
+      </div>
+      <div class="row"><button class="btn" id="t-save">حفظ</button></div>
+      <div id="t-err" class="err" hidden></div>
+      <div id="t-list" class="muted" style="margin-top:12px">بحمّل...</div>
+    </div>
+  </div>
+
+  <!-- الوحوش -->
+  <div id="tab-monsters" class="tabpane" hidden>
+    <div class="card pad">
+      <h2 class="h2">الوحوش</h2>
+      <div class="grid2">
+        <div class="field"><label>الـslug</label><input id="m-slug" class="mono" dir="ltr" placeholder="tannin"></div>
+        <div class="field"><label>الاسم</label><input id="m-name"></div>
+        <div class="field"><label>القوة (٠–١٠٠)</label><input id="m-power" type="number" dir="ltr" value="10"></div>
+        <div class="field"><label>مفعّل</label><select id="m-enabled"><option value="false">مقفول</option><option value="true">شغال</option></select></div>
+      </div>
+      <div class="field"><label>ملاحظات</label><input id="m-notes"></div>
+      <div class="row">
+        <button class="btn" id="m-save">حفظ</button>
+        <button class="btn quiet sm" id="m-refresh">تحديث</button>
+      </div>
+      <div id="m-err" class="err" hidden></div>
+      <div id="m-list" class="muted" style="margin-top:12px">بحمّل...</div>
+    </div>
+  </div>
+</section>
+</main>
+
+<script type="module">
+const CFG_KEY = 'madina_admin_cfg';
+const S = { sb: null, cfg: null, session: null, docs: [], doc: null, q: null };
+
+const $ = (id) => document.getElementById(id);
+function showErr(el, msg) { if (!el) return; el.textContent = msg || ''; el.hidden = !msg; }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function loadCfg() { try { return JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); } catch (e) { return null; } }
+function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {} }
+
+function show(id) { ['view-setup','view-login','view-app'].forEach(v => { $(v).hidden = v !== id; }); }
+
+async function rpc(name, args) {
+  const { data, error } = await S.sb.rpc(name, args || {});
+  if (error) throw new Error(error.message || String(error));
+  return data;
+}
+
+async function initSupabase() {
+  try {
+    const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    S.sb = mod.createClient(S.cfg.projectUrl, S.cfg.anonKey, { auth: { persistSession: true } });
+  } catch (e) {
+    show('view-login');
+    showErr($('login-err'), 'مش قادر أحمّل مكتبة Supabase. اتأكد من النت، أو إن الصفحة مفتوحة على https.');
+    return;
+  }
+  S.sb.auth.onAuthStateChange((_e, session) => {
+    S.session = session;
+    if (session) enterApp(); else show('view-login');
+  });
+  const { data } = await S.sb.auth.getSession();
+  S.session = data && data.session;
+  if (S.session) await enterApp(); else show('view-login');
+}
+
+/* ---------------- الإعداد ---------------- */
+$('cfg-save').addEventListener('click', async () => {
+  const projectUrl = $('cfg-url').value.trim();
+  const anonKey = $('cfg-key').value.trim();
+  const errBox = $('setup-err');
+  showErr(errBox, '');
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(projectUrl)) {
+    showErr(errBox, 'رابط المشروع شكله مش صح.'); return;
+  }
+  if (anonKey.startsWith('sb_secret') || anonKey.includes('service_role')) {
+    showErr(errBox, 'ده مفتاح سري! استخدم المفتاح العام بس.'); return;
+  }
+  if (!anonKey.startsWith('sb_publishable_') && anonKey.length < 40) {
+    showErr(errBox, 'المفتاح ده قصير أوي.'); return;
+  }
+  S.cfg = { projectUrl: projectUrl.replace(/\/+$/, ''), anonKey };
+  saveCfg(S.cfg);
+  const btn = $('cfg-save');
+  btn.disabled = true; btn.textContent = 'بفحص...';
+  try {
+    await initSupabase();
+  } finally { btn.disabled = false; btn.textContent = 'حفظ وفحص الاتصال'; }
+});
+
+/* ---------------- الدخول ---------------- */
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  showErr($('login-err'), '');
+  const email = $('login-email').value.trim();
+  const pass = $('login-pass').value;
+  const btn = $('btn-login');
+  btn.disabled = true; btn.textContent = 'بندخل...';
+  try {
+    const { error } = await S.sb.auth.signInWithPassword({ email, password: pass });
+    if (error) throw error;
+  } catch (err) {
+    const m = (err && (err.message || err.error_description)) || String(err);
+    showErr($('login-err'), /invalid/i.test(m) ? 'الإيميل أو كلمة السر غلط.' : m);
+  } finally { btn.disabled = false; btn.textContent = 'دخول'; }
+});
+
+/* ---------------- التطبيق ---------------- */
+async function enterApp() {
+  show('view-app');
+  const email = (S.session && S.session.user && S.session.user.email) || '';
+  const who = $('who'); who.innerHTML = '';
+  who.appendChild(el('b', null, email));
+  const out = el('button', 'btn quiet sm', 'خروج');
+  out.addEventListener('click', async () => { await S.sb.auth.signOut(); S.session = null; show('view-login'); });
+  who.appendChild(out);
+  await loadOverview();
+}
+
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+  const name = t.dataset.tab;
+  document.querySelectorAll('.tabpane').forEach(p => { p.hidden = p.id !== ('tab-' + name); });
+  if (name === 'curriculum') loadDocs();
+  if (name === 'schools') { loadSchools(); loadTeachers(); }
+  if (name === 'monsters') loadMonsters();
+  if (name === 'overview') loadOverview();
+}));
+
+function appErr(e) { showErr($('err-app'), e && e.message ? e.message : String(e)); }
+
+/* ---------------- نظرة عامة ---------------- */
+async function loadOverview() {
+  showErr($('err-app'), '');
+  try {
+    const o = await rpc('admin_overview');
+    const cards = [
+      ['مدارس', o.schools], ['معلمين', o.teachers], ['فصول', o.classes],
+      ['طلبة', o.students], ['محاولات', o.attempts],
+      ['وثائق مستنية مراجعة', o.docs_pending], ['أسئلة مستنية مراجعة', o.questions_pending],
+      ['وثائق منشورة', o.docs_published]
+    ];
+    const box = $('ov-cards'); box.innerHTML = '';
+    cards.forEach(([k, v]) => {
+      const c = el('div', 'card pad');
+      c.appendChild(el('div', 'muted', k));
+      c.appendChild(el('div', 'big', String(v == null ? 0 : v)));
+      box.appendChild(c);
+    });
+    const w = $('ov-weak'); w.innerHTML = '';
+    const rows = Array.isArray(o.weakest) ? o.weakest : [];
+    if (!rows.length) { w.textContent = 'مفيش بيانات كفاية لسه.'; }
+    else {
+      const t = el('table', 'tbl');
+      const head = el('tr');
+      ['الوثيقة', 'السؤال', 'محاولات', 'نسبة الصح'].forEach(h => head.appendChild(el('th', null, h)));
+      t.appendChild(head);
+      rows.forEach(r => {
+        const tr = el('tr');
+        tr.appendChild(el('td', null, r.doc_id || '—'));
+        tr.appendChild(el('td', null, r.question_id || '—'));
+        tr.appendChild(el('td', null, String(r.tries)));
+        tr.appendChild(el('td', null, String(r.pct) + '٪'));
+        t.appendChild(tr);
+      });
+      w.appendChild(t);
+    }
+  } catch (e) {
+    appErr(e);
+    if (/not_admin/.test(e.message)) showErr($('err-app'), 'الحساب ده مش أدمن.');
+  }
+}
+
+/* ---------------- المنهج ---------------- */
+async function loadDocs() {
+  try {
+    const docs = await rpc('admin_docs_list');
+    S.docs = docs || [];
+    const box = $('doc-list'); box.innerHTML = '';
+    if (!S.docs.length) { box.textContent = 'مفيش وثائق لسه. ابدأ بـ«وثيقة جديدة».'; return; }
+    const t = el('table', 'tbl');
+    const head = el('tr');
+    ['العنوان', 'slug', 'الترتيب', 'الحالة', 'المراجعة', 'أوامر'].forEach(h => head.appendChild(el('th', null, h)));
+    t.appendChild(head);
+    S.docs.forEach(d => {
+      const tr = el('tr');
+      tr.appendChild(el('td', null, d.title));
+      tr.appendChild(el('td', 'mono', d.slug));
+      tr.appendChild(el('td', null, String(d.order_index)));
+      tr.appendChild(el('td', null, d.status === 'published' ? 'منشور' : d.status === 'archived' ? 'مؤرشف' : 'مسودة'));
+      tr.appendChild(el('td', null, d.review_state === 'approved' ? 'موافق عليه' : d.review_state === 'rejected' ? 'مرفوض' : 'مستني'));
+      const td = el('td');
+      const bEdit = el('button', 'btn quiet sm', 'تعديل'); bEdit.onclick = () => openDocForm(d);
+      const bQs = el('button', 'btn quiet sm', 'الأسئلة'); bQs.onclick = () => openQuestions(d);
+      const bApp = el('button', 'btn quiet sm', d.review_state === 'approved' ? 'إلغاء الموافقة' : 'موافقة');
+      bApp.onclick = () => review('doc', d.id, d.review_state === 'approved' ? 'pending' : 'approved');
+      const bPub = el('button', 'btn sm', d.status === 'published' ? 'إلغاء النشر' : 'نشر');
+      bPub.onclick = () => publish('doc', d.id, d.status !== 'published');
+      [bEdit, bQs, bApp, bPub].forEach(b => td.appendChild(b));
+      tr.appendChild(td);
+      t.appendChild(tr);
+    });
+    box.appendChild(t);
+  } catch (e) { appErr(e); }
+}
+
+function openDocForm(d) {
+  $('doc-form-card').hidden = false;
+  $('doc-form-title').textContent = d ? 'تعديل وثيقة' : 'وثيقة جديدة';
+  $('doc-slug').value = d ? d.slug : '';
+  $('doc-title').value = d ? d.title : '';
+  $('doc-subject').value = d ? (d.subject || '') : '';
+  $('doc-grade').value = d && d.grade != null ? d.grade : '';
+  $('doc-order').value = d ? d.order_index : 0;
+  $('doc-status').value = d ? d.status : 'draft';
+  $('doc-body').value = d ? JSON.stringify(d.body || {}, null, 2) : '{}';
+  $('doc-form-card').dataset.id = d ? d.id : '';
+}
+
+$('doc-new').onclick = () => openDocForm(null);
+$('doc-refresh').onclick = () => loadDocs();
+$('doc-cancel').onclick = () => { $('doc-form-card').hidden = true; };
+
+$('doc-save').onclick = async () => {
+  showErr($('doc-err'), '');
+  let body;
+  try { body = JSON.parse($('doc-body').value || '{}'); }
+  catch (e) { showErr($('doc-err'), 'الـJSON مش سليم: ' + e.message); return; }
+  const id = $('doc-form-card').dataset.id || null;
+  try {
+    await rpc('admin_doc_save', {
+      p_id: id,
+      p_slug: $('doc-slug').value.trim(),
+      p_title: $('doc-title').value.trim(),
+      p_subject: $('doc-subject').value.trim() || null,
+      p_grade: $('doc-grade').value ? Number($('doc-grade').value) : null,
+      p_order: Number($('doc-order').value || 0),
+      p_body: body,
+      p_status: $('doc-status').value
+    });
+    $('doc-form-card').hidden = true;
+    await loadDocs();
+  } catch (e) {
+    showErr($('doc-err'), /needs_approval/.test(e.message)
+      ? 'مش هينفع ينشر قبل الموافقة عليه. احفظه مسودة، وافق عليه، وبعدين انشره.'
+      : e.message);
+  }
+};
+
+async function review(kind, id, state) {
+  try { await rpc('admin_review', { p_kind: kind, p_id: id, p_state: state }); await loadDocs(); if (S.doc) await openQuestions(S.doc); }
+  catch (e) { appErr(e); }
+}
+async function publish(kind, id, on) {
+  try { await rpc('admin_publish', { p_kind: kind, p_id: id, p_on: on }); await loadDocs(); if (S.doc) await openQuestions(S.doc); }
+  catch (e) {
+    appErr(/needs_approval/.test(e.message) ? 'النشر مرفوض: لازم موافقة صريحة على المحتوى الأول.' : e);
+  }
+}
+
+async function openQuestions(d) {
+  S.doc = d;
+  $('q-card').hidden = false;
+  $('q-doc-name').textContent = d.title;
+  $('q-form').hidden = true;
+  const box = $('q-list'); box.innerHTML = 'بحمّل...';
+  try {
+    const qs = await rpc('admin_questions_list', { p_doc_id: d.id });
+    box.innerHTML = '';
+    if (!qs || !qs.length) { box.textContent = 'مفيش أسئلة لسه.'; return; }
+    const t = el('table', 'tbl');
+    const head = el('tr');
+    ['السؤال', 'الترتيب', 'الحالة', 'المراجعة', 'أوامر'].forEach(h => head.appendChild(el('th', null, h)));
+    t.appendChild(head);
+    qs.forEach(q => {
+      const tr = el('tr');
+      tr.appendChild(el('td', null, q.prompt));
+      tr.appendChild(el('td', null, String(q.order_index)));
+      tr.appendChild(el('td', null, q.status === 'published' ? 'منشور' : 'مسودة'));
+      tr.appendChild(el('td', null, q.review_state === 'approved' ? 'موافق عليه' : q.review_state === 'rejected' ? 'مرفوض' : 'مستني'));
+      const td = el('td');
+      const bE = el('button', 'btn quiet sm', 'تعديل'); bE.onclick = () => openQForm(q);
+      const bA = el('button', 'btn quiet sm', q.review_state === 'approved' ? 'إلغاء الموافقة' : 'موافقة');
+      bA.onclick = () => review('question', q.id, q.review_state === 'approved' ? 'pending' : 'approved');
+      const bP = el('button', 'btn sm', q.status === 'published' ? 'إلغاء النشر' : 'نشر');
+      bP.onclick = () => publish('question', q.id, q.status !== 'published');
+      const bD = el('button', 'btn quiet sm', 'حذف');
+      bD.onclick = async () => {
+        if (!confirm('تحذف السؤال؟')) return;
+        try { await rpc('admin_question_delete', { p_id: q.id }); await openQuestions(S.doc); } catch (e) { appErr(e); }
+      };
+      [bE, bA, bP, bD].forEach(b => td.appendChild(b));
+      tr.appendChild(td);
+      t.appendChild(tr);
+    });
+    box.appendChild(t);
+  } catch (e) { box.textContent = ''; appErr(e); }
+}
+
+function openQForm(q) {
+  S.q = q || null;
+  $('q-form').hidden = false;
+  $('q-form-title').textContent = q ? 'تعديل سؤال' : 'سؤال جديد';
+  $('q-prompt').value = q ? q.prompt : '';
+  $('q-choices').value = q && Array.isArray(q.choices) ? q.choices.join('\n') : '';
+  $('q-answer').value = q && q.answer_index != null ? Number(q.answer_index) + 1 : 1;
+  $('q-order').value = q ? q.order_index : 0;
+  $('q-exp').value = q ? (q.explanation || '') : '';
+  showErr($('q-err'), '');
+}
+$('q-new').onclick = () => openQForm(null);
+$('q-cancel').onclick = () => { $('q-form').hidden = true; };
+$('q-save').onclick = async () => {
+  showErr($('q-err'), '');
+  const choices = $('q-choices').value.split('\n').map(s => s.trim()).filter(Boolean);
+  if (!choices.length) { showErr($('q-err'), 'اكتب اختيار واحد على الأقل.'); return; }
+  try {
+    await rpc('admin_question_save', {
+      p_id: S.q ? S.q.id : null,
+      p_doc_id: S.doc.id,
+      p_order: Number($('q-order').value || 0),
+      p_prompt: $('q-prompt').value.trim(),
+      p_choices: choices,
+      p_answer: Math.max(0, Number($('q-answer').value || 1) - 1),
+      p_explanation: $('q-exp').value.trim() || null,
+      p_status: 'draft'
+    });
+    $('q-form').hidden = true;
+    await openQuestions(S.doc);
+  } catch (e) { showErr($('q-err'), e.message); }
+};
+
+/* ---------------- المدارس والمعلمين ---------------- */
+async function loadSchools() {
+  try {
+    const rows = await rpc('admin_schools_list');
+    const box = $('school-list'); box.innerHTML = '';
+    const sel = $('t-school');
+    sel.innerHTML = '<option value="">— بدون —</option>';
+    if (!rows || !rows.length) { box.textContent = 'مفيش مدارس لسه.'; return; }
+    const t = el('table', 'tbl');
+    const head = el('tr'); ['المدرسة', 'الحالة', 'أوامر'].forEach(h => head.appendChild(el('th', null, h))); t.appendChild(head);
+    rows.forEach(s => {
+      const opt = el('option', null, s.name); opt.value = s.id; sel.appendChild(opt);
+      const tr = el('tr');
+      tr.appendChild(el('td', null, s.name));
+      tr.appendChild(el('td', null, s.archived ? 'مؤرشفة' : 'شغالة'));
+      const td = el('td');
+      const b = el('button', 'btn quiet sm', s.archived ? 'تفعيل' : 'أرشفة');
+      b.onclick = async () => { try { await rpc('admin_school_save', { p_id: s.id, p_name: null, p_archived: !s.archived }); await loadSchools(); } catch (e) { appErr(e); } };
+      td.appendChild(b); tr.appendChild(td); t.appendChild(tr);
+    });
+    box.appendChild(t);
+  } catch (e) { appErr(e); }
+}
+$('school-add').onclick = async () => {
+  const name = $('school-name').value.trim();
+  if (!name) return;
+  try { await rpc('admin_school_save', { p_id: null, p_name: name, p_archived: false }); $('school-name').value = ''; await loadSchools(); }
+  catch (e) { appErr(e); }
+};
+$('school-refresh').onclick = () => loadSchools();
+
+async function loadTeachers() {
+  try {
+    const rows = await rpc('admin_teachers_list');
+    const box = $('t-list'); box.innerHTML = '';
+    if (!rows || !rows.length) { box.textContent = 'مفيش معلمين مسجلين لسه.'; return; }
+    const t = el('table', 'tbl');
+    const head = el('tr'); ['الإيميل', 'الاسم', 'المدرسة', 'الحالة'].forEach(h => head.appendChild(el('th', null, h))); t.appendChild(head);
+    rows.forEach(r => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'mono', r.email || r.user_id));
+      tr.appendChild(el('td', null, r.full_name || '—'));
+      tr.appendChild(el('td', null, r.school_name || '—'));
+      tr.appendChild(el('td', null, r.disabled ? 'معطّل' : 'مفعّل'));
+      t.appendChild(tr);
+    });
+    box.appendChild(t);
+  } catch (e) { appErr(e); }
+}
+$('t-save').onclick = async () => {
+  showErr($('t-err'), '');
+  const uid = $('t-uid').value.trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uid)) {
+    showErr($('t-err'), 'الـUID شكله مش صح.'); return;
+  }
+  try {
+    await rpc('admin_teacher_save', {
+      p_user_id: uid,
+      p_school_id: $('t-school').value || null,
+      p_full_name: $('t-name').value.trim() || null,
+      p_disabled: $('t-disabled').value === 'true'
+    });
+    $('t-uid').value = ''; $('t-name').value = '';
+    await loadTeachers();
+  } catch (e) { showErr($('t-err'), e.message); }
+};
+
+/* ---------------- الوحوش ---------------- */
+async function loadMonsters() {
+  try {
+    const rows = await rpc('admin_monsters_list');
+    const box = $('m-list'); box.innerHTML = '';
+    if (!rows || !rows.length) { box.textContent = 'مفيش وحوش لسه.'; return; }
+    const t = el('table', 'tbl');
+    const head = el('tr'); ['الاسم', 'slug', 'القوة', 'الحالة', 'أوامر'].forEach(h => head.appendChild(el('th', null, h))); t.appendChild(head);
+    rows.forEach(m => {
+      const tr = el('tr');
+      tr.appendChild(el('td', null, m.name));
+      tr.appendChild(el('td', 'mono', m.slug));
+      tr.appendChild(el('td', null, String(m.power)));
+      tr.appendChild(el('td', null, m.enabled ? 'شغال' : 'مقفول'));
+      const td = el('td');
+      const b = el('button', 'btn quiet sm', m.enabled ? 'إيقاف' : 'تشغيل');
+      b.onclick = async () => { try { await rpc('admin_monster_save', { p_id: m.id, p_enabled: !m.enabled }); await loadMonsters(); } catch (e) { appErr(e); } };
+      const bE = el('button', 'btn quiet sm', 'تعديل');
+      bE.onclick = () => {
+        $('m-slug').value = m.slug; $('m-name').value = m.name;
+        $('m-power').value = m.power; $('m-enabled').value = String(m.enabled);
+        $('m-notes').value = m.notes || ''; $('m-list').dataset.id = m.id;
+      };
+      td.appendChild(b); td.appendChild(bE); tr.appendChild(td); t.appendChild(tr);
+    });
+    box.appendChild(t);
+  } catch (e) { appErr(e); }
+}
+$('m-refresh').onclick = () => loadMonsters();
+$('m-save').onclick = async () => {
+  showErr($('m-err'), '');
+  try {
+    await rpc('admin_monster_save', {
+      p_id: $('m-list').dataset.id || null,
+      p_slug: $('m-slug').value.trim(),
+      p_name: $('m-name').value.trim(),
+      p_enabled: $('m-enabled').value === 'true',
+      p_power: Number($('m-power').value || 1),
+      p_notes: $('m-notes').value.trim() || null
+    });
+    $('m-list').dataset.id = '';
+    $('m-slug').value = ''; $('m-name').value = ''; $('m-notes').value = '';
+    await loadMonsters();
+  } catch (e) { showErr($('m-err'), e.message); }
+};
+
+/* ---------------- الإقلاع ---------------- */
+(async function boot() {
+  S.cfg = loadCfg();
+  if (!S.cfg || !S.cfg.projectUrl || !S.cfg.anonKey) { show('view-setup'); return; }
+  await initSupabase();
+})();
+</script>
+</body>
+</html>
