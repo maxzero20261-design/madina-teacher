@@ -53,6 +53,45 @@ function driveFileId(v) {
 }
 function drivePreview(id) { return id ? 'https://drive.google.com/file/d/' + id + '/preview' : ''; }
 
+/* ------------------------------ QR ------------------------------ */
+function qrSvgTag(text, cellSize, margin) {
+  if (typeof qrcode !== 'function') return '';
+  const q = qrcode(0, 'M');
+  q.addData(String(text));
+  q.make();
+  const m = margin == null ? 4 : margin;
+  let tag = q.createSvgTag({ cellSize: cellSize || 3, margin: m, scalable: true });
+  tag = tag.replace('>', '><rect width="100%" height="100%" fill="#ffffff"/>');
+  return tag;
+}
+function qrNode(text, px) {
+  try {
+    const tag = qrSvgTag(text, 3, 4);
+    if (!tag) return null;
+    const w = el('span', 'qrbox');
+    w.innerHTML = tag;
+    const svg = w.querySelector('svg');
+    if (svg) { svg.setAttribute('width', (px || 72) + 'px'); svg.setAttribute('height', (px || 72) + 'px'); }
+    w.title = 'اضغط لتحميل الـQR';
+    w.style.cursor = 'pointer';
+    w.onclick = () => downloadQr(text);
+    return w;
+  } catch (e) { return null; }
+}
+function downloadQr(code) {
+  try {
+    const tag = qrSvgTag(code, 10, 4);
+    if (!tag) { toast('مكتبة الـQR مش محمّلة', true); return; }
+    const blob = new Blob([tag], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = el('a');
+    a.href = url; a.download = 'qr-' + String(code) + '.svg';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+    toast('اتحمّل QR · ' + code);
+  } catch (e) { toast('مش قادر أحمّل الـQR', true); }
+}
+
 async function rpc(name, args) {
   const { data, error } = await S.sb.rpc(name, args || {});
   if (error) throw new Error(error.message || String(error));
@@ -193,7 +232,6 @@ const ADMIN_NAV = [
   ['books', 'الكتب'],
   ['teachers', 'المعلمون'],
   ['schools', 'المدارس'],
-  ['plans', 'الباقات'],
   ['stats', 'الإحصائيات'],
   ['monsters', 'الوحوش'],
   ['farm', 'الأرض والمهام']
@@ -202,8 +240,7 @@ const TEACHER_NAV = [
   ['t-home', 'نظرة عامة'],
   ['t-classes', 'فصولي'],
   ['t-students', 'طلابي'],
-  ['t-curriculum', 'المنهج'],
-  ['t-plan', 'الباقة']
+  ['t-curriculum', 'المنهج']
 ];
 
 function navItems() { return S.role === 'admin' ? ADMIN_NAV : TEACHER_NAV; }
@@ -222,9 +259,9 @@ function buildNav() {
 
 const TITLES = {
   overview: 'نظرة عامة', students: 'الطلاب', classes: 'الفصول', docs: 'المنهج',
-  books: 'الكتب', teachers: 'المعلمون', schools: 'المدارس', plans: 'الباقات', stats: 'الإحصائيات',
+  books: 'الكتب', teachers: 'المعلمون', schools: 'المدارس', stats: 'الإحصائيات',
   monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 't-students': 'طلابي',
-  't-curriculum': 'المنهج', 't-plan': 'الباقة'
+  't-curriculum': 'المنهج'
 };
 
 async function go(screen) {
@@ -861,61 +898,6 @@ function schoolForm(s) {
   });
 }
 
-SCREENS.plans = async (host) => {
-  const subs = await rpc('admin_subscriptions_list');
-  const plans = await rpc('plans_list');
-  host.innerHTML = '';
-  const STATUS = { pending: 'مستني موافقة', active: 'مفعّل', expired: 'منتهي', canceled: 'ملغي' };
-  const c1 = card('طلبات الاشتراك', btn('تحديث', 'sec', () => go('plans')));
-  const b1 = el('div'); b1.style.marginTop = '6px'; c1.appendChild(b1);
-  table(b1, [
-    { label: 'المعلم', render: r => r.teacher_name || '—' },
-    { label: 'الباقة', render: r => r.plan_name || '—' },
-    { label: 'المبلغ', render: r => (r.amount_egp == null ? '—' : r.amount_egp + ' ج') },
-    { label: 'الحالة', render: r => STATUS[r.status] || r.status },
-    { label: 'ينتهي', render: r => (r.expires_at ? fmtDay(r.expires_at) : '—') },
-    { label: '', render: r => r.status === 'pending' ? btn('تفعيل', '', async () => {
-        try { await rpc('admin_activate_subscription', { p_sub_id: r.subscription_id }); toast('اتفعّلت'); await go('plans'); }
-        catch (e) { showErr($('err-app'), errText(e)); }
-      }) : null }
-  ], subs, 'مفيش طلبات لسه.');
-  host.appendChild(c1);
-
-  const c2 = card('الباقات');
-  const b2 = el('div'); b2.style.marginTop = '6px'; c2.appendChild(b2);
-  (plans || []).forEach(p => {
-    const row = el('div', 'planedit');
-    row.appendChild(el('div', 'planname', p.name));
-    const grid = el('div', 'plangrid');
-    const mk = (label, key, type, value) => {
-      const w = el('div', 'field'); w.appendChild(el('label', null, label));
-      const i = el('input'); i.type = type; if (type === 'number') { i.dir = 'ltr'; i.inputMode = 'numeric'; }
-      if (value != null) i.value = value; i.dataset.key = key; w.appendChild(i); return w;
-    };
-    grid.appendChild(mk('الاسم', 'name', 'text', p.name));
-    grid.appendChild(mk('أقصى عدد طلبة (فاضي = بلا حد)', 'max', 'number', p.max_students == null ? '' : p.max_students));
-    grid.appendChild(mk('السعر (ج)', 'price', 'number', p.price_egp));
-    grid.appendChild(mk('المدة (يوم)', 'days', 'number', p.duration_days));
-    row.appendChild(grid);
-    row.appendChild(btn('حفظ', '', async (ev) => {
-      const g = (k) => row.querySelector('[data-key="' + k + '"]');
-      const b = ev.target; b.disabled = true; b.textContent = 'بنحفظ...';
-      try {
-        await rpc('admin_plan_save', {
-          p_id: p.id, p_name: (g('name').value || '').trim(),
-          p_max: g('max').value === '' ? null : Number(g('max').value),
-          p_price: Number(g('price').value || 0), p_days: Number(g('days').value || 30),
-          p_active: true, p_sort: p.sort || 0
-        });
-        toast('اتحفظت'); b.textContent = 'اتحفظ ✓';
-      } catch (e) { showErr($('err-app'), errText(e)); b.textContent = 'حفظ'; }
-      b.disabled = false;
-    }));
-    b2.appendChild(row);
-  });
-  host.appendChild(c2);
-};
-
 SCREENS.stats = async (host) => {
   const s = await rpc('admin_stats');
   host.innerHTML = '';
@@ -932,34 +914,19 @@ function planLimitText(p) {
   return 'لحد ' + p.max_students + ' طالب';
 }
 
-async function myPlanCard(host) {
+async function studentsCard(host) {
   const my = await rpc('teacher_my_plan');
-  const c = card('الباقة');
-  const box = el('div', 'planbox');
-  const plan = my && my.plan;
-  const max = plan && plan.max_students != null ? plan.max_students : null;
+  const c = card('طلابي');
   const used = num(my && my.students);
-  box.appendChild(el('div', 'planname', plan ? plan.name : 'مفيش باقة مفعّلة'));
-  if (plan) {
-    box.appendChild(el('div', 'plansub', planLimitText(plan) + ' · باقي ' + num(my.days_left) + ' يوم'));
-    if (my.expires_at) box.appendChild(el('div', 'plansub', 'بتنتهي: ' + fmtDay(my.expires_at)));
-  }
-  box.appendChild(el('div', 'plansub', 'عندك ' + used + ' طالب' + (max != null ? ' من ' + max : '')));
-  if (max != null) {
-    const m = el('div', 'meter' + (used > max ? ' over' : ''));
-    const i = el('i'); i.style.width = Math.min(100, Math.round(100 * used / Math.max(1, max))) + '%';
-    m.appendChild(i); box.appendChild(m);
-    if (used > max) box.appendChild(el('div', 'warnbox', 'عدد الطلبة عدّى حد الباقة. اطلب ترقية عشان تسجّل طلبة جداد.'));
-  }
-  if (my && my.pending) box.appendChild(el('div', 'plansub', 'فيه طلب مستني موافقة الإدارة.'));
+  const box = el('div', 'planbox');
+  box.appendChild(el('div', 'planname', 'عندك ' + used + ' طالب'));
   c.appendChild(box);
   host.appendChild(c);
   return my;
 }
-
 SCREENS['t-home'] = async (host) => {
   host.innerHTML = '';
-  const my = await myPlanCard(host);
+  const my = await studentsCard(host);
   const cls = await rpc('list_classes');
   const grid = el('div', 'stat-grid');
   grid.appendChild(statBox('فصولي', (cls || []).length));
@@ -1019,7 +986,7 @@ SCREENS['t-classes'] = async (host) => {
   headRow.appendChild(add);
   if (atLimit) {
     add.disabled = true;
-    headRow.appendChild(el('span', 'sub', 'وصلت لحد فصول باقتك (' + classLimit + ' فصل) — رقّي الباقة عشان تفتح فصول أكتر.'));
+    headRow.appendChild(el('span', 'sub', 'وصلت للحد الأقصى لعدد الفصول (' + classLimit + ' فصل) — كلّم الإدارة لو محتاج فصول أكتر.'));
   }
   const c = card('فصولي', headRow);
   c.appendChild(sumRow);
@@ -1052,6 +1019,7 @@ SCREENS['t-classes'] = async (host) => {
       { label: 'الاسم', render: x => x.student_name || '—' },
       { label: 'الحالة', render: x => x.used ? pill('مستخدم', 'ok') : pill('متاح') },
       { label: 'آخر دخول', render: x => x.last_seen ? fmtDate(x.last_seen) : '—' },
+      { label: 'QR', render: x => qrNode(x.code, 72) || '—' },
       { label: '', cls: 'acts', render: x => btn('تسمية', 'sec', () => renameStudent(x, r)) }
     ], codes, 'مفيش أكواد لسه — الأكواد بتتولّد تلقائيًا مع إنشاء الفصل.');
     host.appendChild(cc);
@@ -1220,70 +1188,6 @@ SCREENS['t-curriculum'] = async (host) => {
     host.appendChild(c);
   });
 };
-
-SCREENS['t-plan'] = async (host) => {
-  host.innerHTML = '';
-  await myPlanCard(host);
-  const plans = await rpc('plans_list');
-  const my = await rpc('teacher_my_plan');
-  const currentId = (my && my.plan && my.plan.id) || null;
-  const c = card('الباقات المتاحة');
-  const box = el('div', 'planlist'); box.style.marginTop = '6px';
-  (plans || []).forEach(p => {
-    const row = el('div', 'planrow');
-    row.appendChild(el('div', 'planname', p.name));
-    row.appendChild(el('div', 'plansub', planLimitText(p) + ' · ' + (p.price_egp ? p.price_egp + ' ج في الشهر' : 'مجانًا')));
-    const b = btn(currentId === p.id ? 'باقتك الحالية' : 'اطلب الباقة', '', async () => {
-      b.disabled = true;
-      try { await rpc('teacher_request_plan', { p_plan_id: p.id }); toast('وصل طلبك للإدارة'); await go('t-plan'); }
-      catch (e) { showErr($('err-app'), errText(e)); b.disabled = false; }
-    });
-    b.disabled = currentId === p.id;
-    row.appendChild(b);
-    box.appendChild(row);
-  });
-  c.appendChild(box);
-  host.appendChild(c);
-};
-
-
-/* ============================== الأرض والمهام ============================== */
-const GAME_CONTENT_URL = (CFG.gameUrl || '').replace(/madina-city\.html.*$/, '') + 'assets/content.js';
-
-async function gameDefaults() {
-  try {
-    const r = await fetch(GAME_CONTENT_URL + '?t=' + Date.now());
-    if (!r.ok) return null;
-    const txt = await r.text();
-    const i = txt.indexOf('GAME_CONTENT_RAW');
-    if (i < 0) return null;
-    const start = txt.indexOf('"', txt.indexOf('=', i));
-    let end = -1;
-    for (let k = start + 1; k < txt.length; k++) {
-      if (txt[k] === '\\') { k++; continue; }
-      if (txt[k] === '"') { end = k; break; }
-    }
-    if (start < 0 || end < 0) return null;
-    const raw = JSON.parse(txt.slice(start, end + 1));
-    return typeof raw === 'string' ? JSON.parse(raw) : raw;
-  } catch (e) { return null; }
-}
-
-async function gameOverrides() {
-  try { const r = await rpc('game_config_public'); return (r && r.sections) || {}; }
-  catch (e) { return {}; }
-}
-
-function monthsText(a) { return Array.isArray(a) ? a.join(',') : ''; }
-function monthsParse(t) {
-  return String(t || '').split(/[^0-9]+/).filter(Boolean).map(Number).filter(n => n >= 1 && n <= 12);
-}
-
-async function saveSection(key, value) {
-  await rpc('admin_game_config_save', { p_key: key, p_value: value });
-  toast('اتحفظ');
-  await go('farm');
-}
 
 SCREENS.farm = async (host) => {
   const [over, def] = await Promise.all([gameOverrides(), gameDefaults()]);
@@ -1492,6 +1396,7 @@ function printCards(opts) {
     return '<div class="card' + (used ? ' used' : '') + '">'
       + '<div class="top"></div>'
       + '<div class="body">'
+      + '<div class="qr">' + qrSvgTag(c.code, 2, 3) + '</div>'
       + '<div class="code">' + esc(c.code) + '</div>'
       + '<div class="cls">' + esc(opts.className) + ' · ' + esc(opts.classCode) + '</div>'
       + (opts.schoolName ? '<div class="meta">' + esc(opts.schoolName) + '</div>' : '')
@@ -1520,6 +1425,8 @@ function printCards(opts) {
     + '.card{background:#fff;border:0.3mm dashed #c9a227;border-radius:2.5mm;height:49mm;overflow:hidden;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid}'
     + '.card .top{height:2mm;background:#0f766e;border-bottom:0.6mm solid #c9a227;flex:0 0 auto}'
     + '.card .body{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:0.7mm;padding:1.5mm 1mm;text-align:center}'
+    + '.card .qr{width:15mm;height:15mm;flex:0 0 auto}'
+    + '.card .qr svg{width:100%;height:100%;display:block}'
     + '.card .code{font-size:4.6mm;font-weight:800;direction:ltr;line-height:1.1;white-space:nowrap;color:#000}'
     + '.card .cls{font-size:2.4mm;font-weight:700;color:#0f766e}'
     + '.card .meta{font-size:2.2mm;line-height:1.25;color:#3b4450}'
