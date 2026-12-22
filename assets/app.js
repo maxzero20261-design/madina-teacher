@@ -315,6 +315,8 @@ SCREENS.students = async (host) => {
     { label: 'المعلم', render: r => r.teacher_name || '—' },
     { label: 'محاولات', render: r => String(num(r.attempts)) },
     { label: 'دقة', render: r => (r.attempts ? Math.round(100 * num(r.correct) / num(r.attempts)) + '%' : '—') },
+    { label: 'الموبايل', cls: 'mono', render: r => r.phone || '—' },
+    { label: 'الجهاز', render: r => r.device_bound ? pill('مربوط', 'ok') : pill('مش مربوط') },
     { label: 'آخر ظهور', render: r => fmtDate(r.last_seen) }
   ], rows, 'مفيش طلبة لسه.');
   host.appendChild(c);
