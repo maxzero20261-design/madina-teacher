@@ -3,6 +3,7 @@
 --   1) student_login refuses a second device instead of allowing it.
 --   2) student_transfer_device lets the student move the code to a new phone
 --      by confirming the guardian phone number already saved on the student.
+--      Limit: 3 attempts per student code per day.
 --   3) teacher_release_device lets the teacher free the code by hand.
 --   4) teacher_set_guardian_phone saves / corrects the guardian phone.
 -- Uses the existing public.students.phone column as the guardian phone.
@@ -144,8 +145,8 @@ begin
 
   select count(*) into v_tries
     from public.device_transfer_attempts a
-   where a.student_id = st.id and a.created_at > now() - interval '1 hour';
-  if v_tries >= 5 then
+   where a.student_id = st.id and a.created_at > now() - interval '1 day';
+  if v_tries >= 3 then
     return jsonb_build_object('ok', false, 'error', 'too_many_attempts');
   end if;
 
