@@ -1188,6 +1188,24 @@ function setLoginRole(role) {
   if (inp) { inp.placeholder = role === 'admin' ? 'name@example.com' : 'TCH-XXXXX'; inp.value = ''; }
   showErr($('login-err'), '');
 }
+// لو الـHTML مش فيه تبويبات الأدوار، نضيفها هنا (الواجهة بس — الصلاحيات من السيرفر)
+(function ensureRoleTabs() {
+  if (document.getElementById('role-tabs')) return;
+  const form = document.getElementById('login-form');
+  if (!form || !form.parentNode) return;
+  const wrap = document.createElement('div');
+  wrap.id = 'role-tabs';
+  wrap.style.cssText = 'display:flex;gap:8px;margin-top:14px';
+  const t = document.createElement('button');
+  t.type = 'button'; t.id = 'role-teacher'; t.className = 'btn'; t.textContent = 'معلم';
+  t.style.cssText = 'flex:1;padding:11px';
+  const a = document.createElement('button');
+  a.type = 'button'; a.id = 'role-admin'; a.className = 'btn quiet'; a.textContent = 'موظف';
+  a.style.cssText = 'flex:1;padding:11px';
+  wrap.appendChild(t); wrap.appendChild(a);
+  form.parentNode.insertBefore(wrap, form);
+})();
+
 S.loginRole = 'teacher';
 if ($('role-teacher')) $('role-teacher').onclick = () => setLoginRole('teacher');
 if ($('role-admin')) $('role-admin').onclick = () => setLoginRole('admin');
@@ -1199,7 +1217,8 @@ $('login-form').addEventListener('submit', async (e) => {
   const b = $('btn-login'); b.disabled = true; b.textContent = 'بندخل...';
   try {
     const idRaw = $('login-email').value.trim();
-    if (S.loginRole === 'admin') {
+    const looksEmail = idRaw.indexOf('@') > 0;
+    if (S.loginRole === 'admin' || looksEmail) {
       const { error } = await S.sb.auth.signInWithPassword({ email: idRaw, password: $('login-pass').value });
       if (error) throw new Error('bad_credentials');
     } else {
