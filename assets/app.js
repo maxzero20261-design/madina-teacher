@@ -1181,8 +1181,17 @@ $('login-form').addEventListener('submit', async (e) => {
   showErr($('login-err'), '');
   const b = $('btn-login'); b.disabled = true; b.textContent = 'بندخل...';
   try {
-    const { error } = await S.sb.auth.signInWithPassword({ email: $('login-email').value.trim(), password: $('login-pass').value });
-    if (error) throw error;
+    const idRaw = $('login-email').value.trim();
+    if (/^TCH-/i.test(idRaw)) {
+      // دخول المعلم بكوده TCH-XXXXX (مش إيميل)
+      const res = await apiCall('/login', { id: idRaw.toUpperCase(), password: $('login-pass').value });
+      if (!res || !res.session || !res.session.access_token) throw new Error('bad_login');
+      const { error } = await S.sb.auth.setSession({ access_token: res.session.access_token, refresh_token: res.session.refresh_token });
+      if (error) throw error;
+    } else {
+      const { error } = await S.sb.auth.signInWithPassword({ email: idRaw, password: $('login-pass').value });
+      if (error) throw error;
+    }
   } catch (e) {
     showErr($('login-err'), 'الإيميل أو كلمة السر غلط.');
   }
