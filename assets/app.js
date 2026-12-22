@@ -387,6 +387,12 @@ SCREENS.plans = async (host) => {
     { label: 'المعلم', render: r => (r.teacher_name || '—') + (r.teacher_uid ? ' · ' + r.teacher_uid : '') },
     { label: 'الباقة', render: r => r.plan_name || '—' },
     { label: 'المبلغ', render: r => String(num(r.amount_egp)) + ' ج' },
+    { label: 'الطلاب', render: r => {
+        const m = r.max_students == null ? null : num(r.max_students);
+        const u = num(r.students);
+        const t = m == null ? (u + ' - بلا حد') : (u + ' من ' + m);
+        return (m != null && u > m) ? pill(t, 'warn') : t;
+      } },
     { label: 'رقم التواصل', cls: 'mono', render: r => r.contact_phone || '—' },
     { label: 'الحالة', render: r => r.status === 'pending' ? pill('مستني موافقة', 'warn') : (r.status === 'active' ? pill('مفعّل', 'ok') : pill(r.status || '—')) },
     { label: 'اتعمل', render: r => fmtDate(r.created_at) },
@@ -1112,8 +1118,19 @@ async function studentsCard(host) {
   const my = await rpc('teacher_my_plan');
   const c = card('طلابي');
   const used = num(my && my.students);
+  const max = (my && my.plan && my.plan.max_students != null) ? num(my.plan.max_students) : null;
+  const over = !!(my && my.over_limit) || (max != null && used > max);
   const box = el('div', 'planbox');
-  box.appendChild(el('div', 'planname', 'عندك ' + used + ' طالب'));
+  box.appendChild(el('div', 'planname', max == null ? (used + ' طالب · بلا حد') : (used + ' من ' + max + ' طالب')));
+  if (max != null) {
+    const pct = Math.min(100, Math.round(100 * used / max));
+    const bar = el('div');
+    bar.style.cssText = 'height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:8px';
+    const fill = el('div');
+    fill.style.cssText = 'height:100%;width:' + pct + '%;background:' + (over ? '#d9534f' : '#d4af37');
+    bar.appendChild(fill); box.appendChild(bar);
+    box.appendChild(el('div', 'sub', pct + '%' + (over ? ' - تعديت حد الباقة' : '')));
+  }
   c.appendChild(box);
   host.appendChild(c);
   return my;
