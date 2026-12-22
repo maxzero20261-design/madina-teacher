@@ -228,6 +228,7 @@ const ADMIN_NAV = [
   ['overview', 'نظرة عامة'],
   ['students', 'الطلاب'],
   ['classes', 'الفصول'],
+  ['plans', 'الباقات'],
   ['docs', 'المنهج'],
   ['books', 'الكتب'],
   ['teachers', 'المعلمون'],
@@ -259,7 +260,7 @@ function buildNav() {
 const TITLES = {
   overview: 'نظرة عامة', students: 'الطلاب', classes: 'الفصول', docs: 'المنهج',
   books: 'الكتب', teachers: 'المعلمون', schools: 'المدارس', stats: 'الإحصائيات',
-  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي',
+  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات',
   't-curriculum': 'المنهج'
 };
 
@@ -302,6 +303,138 @@ SCREENS.overview = async (host) => {
   ], weak, 'مفيش بيانات كفاية لسه.');
   host.appendChild(c);
 };
+
+SCREENS.plans = async (host) => {
+  const [plans, subs] = await Promise.all([rpc('admin_plans_list'), rpc('admin_subscriptions_list')]);
+  host.innerHTML = '';
+
+  const head = el('div', 'row');
+  head.appendChild(btn('باقة جديدة', '', () => planForm(null)));
+  head.appendChild(btn('تحديث', 'sec', () => go('plans')));
+  const c = card('الباقات', head);
+  const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
+  table(box, [
+    { label: 'الباقة', render: r => {
+        const i = input('text', r.name); i.style.minWidth = '120px'; r._name = i; return i;
+      } },
+    { label: 'السعر (ج)', render: r => {
+        const i = input('number', r.price_egp); i.style.width = '80px'; r._price = i; return i;
+      } },
+    { label: 'أيام', render: r => {
+        const i = input('number', r.duration_days); i.style.width = '70px'; r._days = i; return i;
+      } },
+    { label: 'أقصى طلاب', render: r => {
+        const i = input('number', r.max_students == null ? '' : r.max_students); i.style.width = '80px'; r._max = i; return i;
+      } },
+    { label: 'أقصى فصول', render: r => {
+        const i = input('number', r.max_classes == null ? '' : r.max_classes); i.style.width = '80px'; r._cls = i; return i;
+      } },
+    { label: 'الترتيب', render: r => {
+        const i = input('number', r.sort); i.style.width = '70px'; r._sort = i; return i;
+      } },
+    { label: 'الحالة', render: r => r.active ? pill('مفعّلة', 'ok') : pill('موقوفة', 'warn') },
+    { label: 'مشتركين', render: r => String(num(r.subscribers)) },
+    { label: 'أوامر', cls: 'acts', render: r => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('حفظ', '', async (ev) => {
+          const b = ev.target; b.disabled = true;
+          try {
+            await rpc('admin_plan_save', {
+              p_id: r.plan_id,
+              p_name: (r._name.value || '').trim(),
+              p_max: r._max.value === '' ? null : Number(r._max.value),
+              p_price: Number(r._price.value || 0),
+              p_days: Number(r._days.value || 30),
+              p_active: !!r.active,
+              p_sort: Number(r._sort.value || 0)
+            });
+            await rpc('admin_plan_save_classes', { p_id: r.plan_id, p_max_classes: r._cls.value === '' ? null : Number(r._cls.value) });
+            toast('اتحفظت «' + (r._name.value || '').trim() + '»');
+            await go('plans');
+          } catch (e) { toast(errText(e), true); b.disabled = false; }
+        }));
+        w.appendChild(btn(r.active ? 'إيقاف' : 'تفعيل', 'sec', async () => {
+          try {
+            await rpc('admin_plan_save', {
+              p_id: r.plan_id, p_name: r.name,
+              p_max: r.max_students, p_price: r.price_egp, p_days: r.duration_days,
+              p_active: !r.active, p_sort: r.sort
+            });
+            toast(r.active ? 'اتوقفت' : 'اتفعّلت'); await go('plans');
+          } catch (e) { toast(errText(e), true); }
+        }));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('حذف باقة «' + r.name + '» نهائي؟')) return;
+          try {
+            await rpc('admin_plan_delete', { p_plan_id: r.plan_id });
+            toast('اتمسحت «' + r.name + '»'); await go('plans');
+          } catch (e) {
+            const t = errText(e);
+            const m = t.match(/plan_in_use:?(\d*)/);
+            toast(m ? ('مش ممكن تحذف باقة «' + r.name + '» — عليها ' + (m[1] || '') + ' معلمين. انقلهم لباقة تانية الأول.') : t, true);
+          }
+        }));
+        return w;
+      } }
+  ], plans, 'مفيش باقات لسه — اعمل باقة جديدة.');
+
+  const head2 = el('div', 'row');
+  head2.appendChild(btn('تحديث', 'sec', () => go('plans')));
+  const c2 = card('طلبات الاشتراك', head2);
+  const box2 = el('div'); box2.style.marginTop = '6px'; c2.appendChild(box2);
+  table(box2, [
+    { label: 'المعلم', render: r => (r.teacher_name || '—') + (r.teacher_uid ? ' · ' + r.teacher_uid : '') },
+    { label: 'الباقة', render: r => r.plan_name || '—' },
+    { label: 'المبلغ', render: r => String(num(r.amount_egp)) + ' ج' },
+    { label: 'رقم التواصل', cls: 'mono', render: r => r.contact_phone || '—' },
+    { label: 'الحالة', render: r => r.status === 'pending' ? pill('مستني موافقة', 'warn') : (r.status === 'active' ? pill('مفعّل', 'ok') : pill(r.status || '—')) },
+    { label: 'اتعمل', render: r => fmtDate(r.created_at) },
+    { label: 'أوامر', cls: 'acts', render: r => {
+        const w = el('div', 'acts');
+        if (r.status === 'pending') w.appendChild(btn('تفعيل', '', async () => {
+          try { await rpc('admin_activate_subscription', { p_sub_id: r.subscription_id }); toast('اتفعّل'); await go('plans'); }
+          catch (e) { toast(errText(e), true); }
+        }));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('حذف طلب «' + (r.teacher_name || '') + '» على باقة «' + (r.plan_name || '') + '»؟')) return;
+          try { await rpc('admin_subscription_delete', { p_sub_id: r.subscription_id }); toast('اتمسح الطلب'); await go('plans'); }
+          catch (e) { toast(errText(e), true); }
+        }));
+        return w;
+      } }
+  ], subs, 'مفيش طلبات اشتراك.');
+  host.appendChild(c);
+  host.appendChild(c2);
+};
+
+function planForm(p) {
+  modal(p ? 'تعديل باقة' : 'باقة جديدة', (body) => {
+    const name = field(body, 'اسم الباقة', input('text', p ? p.name : ''));
+    const price = field(body, 'السعر بالجنيه', input('number', p ? p.price_egp : 0));
+    const days = field(body, 'المدة بالأيام', input('number', p ? p.duration_days : 30));
+    const maxS = field(body, 'أقصى عدد طلاب (فاضي = مفتوح)', input('number', p && p.max_students != null ? p.max_students : ''));
+    const maxC = field(body, 'أقصى عدد فصول (فاضي = مفتوح)', input('number', p && p.max_classes != null ? p.max_classes : ''));
+    const sortIn = field(body, 'الترتيب', input('number', p ? p.sort : 0));
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    body.appendChild(btn('حفظ', '', async (ev) => {
+      const b = ev.target; showErr(err, '');
+      if ((name.value || '').trim().length < 2) { showErr(err, 'اكتب اسم الباقة.'); return; }
+      b.disabled = true;
+      try {
+        await rpc('admin_plan_save', {
+          p_id: p ? p.plan_id : null,
+          p_name: (name.value || '').trim(),
+          p_max: maxS.value === '' ? null : Number(maxS.value),
+          p_price: Number(price.value || 0),
+          p_days: Number(days.value || 30),
+          p_active: true,
+          p_sort: Number(sortIn.value || 0)
+        });
+        closeModal(); toast('اتحفظت'); await go('plans');
+      } catch (e) { showErr(err, errText(e)); b.disabled = false; }
+    }));
+  });
+}
 
 SCREENS.students = async (host) => {
   const rows = await rpc('admin_students_list');
