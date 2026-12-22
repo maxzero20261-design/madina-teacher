@@ -1271,37 +1271,62 @@ function missionForm(m, missions) {
 /* ============================== طباعة كروت الأكواد ============================== */
 function printCards(opts) {
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const gameUrl = (typeof CFG !== 'undefined' && CFG.gameUrl) ? CFG.gameUrl : '';
   const cards = (opts.codes || []).map(c => {
     const used = !!c.used;
     return '<div class="card' + (used ? ' used' : '') + '">'
+      + '<div class="top"></div>'
+      + '<div class="body">'
       + '<div class="code">' + esc(c.code) + '</div>'
-      + '<div class="meta">' + esc(opts.className) + ' · ' + esc(opts.classCode) + '</div>'
+      + '<div class="cls">' + esc(opts.className) + ' · ' + esc(opts.classCode) + '</div>'
       + (opts.schoolName ? '<div class="meta">' + esc(opts.schoolName) + '</div>' : '')
-      + '<div class="meta">' + esc(opts.teacherName || '') + '</div>'
+      + (opts.teacherName ? '<div class="meta">' + esc(opts.teacherName) + '</div>' : '')
+      + '<div class="hint">افتح اللعبة واكتب الكود</div>'
       + (used ? '<div class="stamp">مستخدم</div>' : '')
-      + '</div>';
+      + '</div></div>';
   }).join('');
   const html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
     + '<title>كروت أكواد ' + esc(opts.className) + '</title><style>'
-    + '@page{size:A4;margin:8mm}'
+    + '@page{size:A4;margin:5mm}'
     + '*{box-sizing:border-box}'
     + 'html,body{background:#fff;color:#000;margin:0;padding:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif}'
+    + 'body{padding:3mm;position:relative}'
     + '.bar{display:flex;gap:4mm;align-items:center;justify-content:space-between;padding:0 0 3mm}'
-    + '.bar h1{font-size:4.5mm;margin:0}'
-    + '.bar label{font-size:3.2mm}'
-    + '.bar button{font:inherit;font-size:3.5mm;padding:2mm 4mm;border:0.3mm solid #000;background:#fff;color:#000;border-radius:1.5mm;cursor:pointer}'
+    + '.bar label{font-size:3.2mm;color:#3b4450}'
+    + '.bar button{font:inherit;font-size:3.5mm;padding:2mm 4mm;border:0.3mm solid #0f766e;color:#0f766e;background:#fff;border-radius:1.5mm;cursor:pointer}'
+    + '.phead{display:flex;align-items:flex-end;justify-content:space-between;gap:4mm;padding:0 0 2mm}'
+    + '.brand{font-size:5.4mm;font-weight:800;color:#0f766e;white-space:nowrap}'
+    + '.brand .mk{color:#c9a227;font-size:4.6mm}'
+    + '.phead .side{font-size:3.2mm;text-align:left;line-height:1.35;color:#16202b}'
+    + '.phead .side b{font-size:3.7mm;color:#0f766e}'
+    + '.url{font-size:2.1mm;direction:ltr;unicode-bidi:embed;color:#3b4450}'
+    + '.rule{height:1mm;background:#0f766e;border-bottom:0.5mm solid #c9a227;margin:0 0 4mm}'
     + '.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:3mm;width:194mm}'
-    + '.card{border:0.3mm dashed #000;border-radius:2mm;padding:2mm 1mm;height:50mm;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1mm;break-inside:avoid;page-break-inside:avoid;overflow:hidden}'
-    + '.card .code{font-size:4.4mm;font-weight:800;letter-spacing:0;direction:ltr;line-height:1.15;white-space:nowrap}'
-    + '.card .meta{font-size:2.4mm;line-height:1.3;text-align:center}'
-    + '.card.used{border-style:solid;color:#666;display:none}'
+    + '.card{background:#fff;border:0.3mm dashed #c9a227;border-radius:2.5mm;height:49mm;overflow:hidden;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid}'
+    + '.card .top{height:2mm;background:#0f766e;border-bottom:0.6mm solid #c9a227;flex:0 0 auto}'
+    + '.card .body{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:0.7mm;padding:1.5mm 1mm;text-align:center}'
+    + '.card .code{font-size:4.6mm;font-weight:800;direction:ltr;line-height:1.1;white-space:nowrap;color:#000}'
+    + '.card .cls{font-size:2.4mm;font-weight:700;color:#0f766e}'
+    + '.card .meta{font-size:2.2mm;line-height:1.25;color:#3b4450}'
+    + '.card .hint{font-size:1.9mm;line-height:1.25;color:#667085}'
+    + '.card .stamp{font-size:2.4mm;font-weight:700;color:#b42318}'
+    + '.card.used{display:none}'
     + 'body.show-used .card.used{display:flex}'
-    + '.card .stamp{font-size:2.6mm;font-weight:700}'
-    + '@media print{.bar{display:none}}'
+    + '.marks{display:none}'
+    + '.marks i{position:absolute;width:4mm;height:4mm}'
+    + '.marks i:nth-child(1){top:0;right:0;border-top:0.25mm solid #000;border-right:0.25mm solid #000}'
+    + '.marks i:nth-child(2){top:0;left:0;border-top:0.25mm solid #000;border-left:0.25mm solid #000}'
+    + '.marks i:nth-child(3){bottom:0;right:0;border-bottom:0.25mm solid #000;border-right:0.25mm solid #000}'
+    + '.marks i:nth-child(4){bottom:0;left:0;border-bottom:0.25mm solid #000;border-left:0.25mm solid #000}'
+    + '@media print{.bar{display:none}.marks{display:block}}'
     + '</style></head><body>'
-    + '<div class="bar"><h1>كروت أكواد — ' + esc(opts.className) + ' · ' + esc(opts.classCode) + '</h1>'
-    + '<label><input type="checkbox" onchange="document.body.classList.toggle(\'show-used\',this.checked)"> إظهار الأكواد المستخدمة</label>'
+    + '<div class="bar"><label><input type="checkbox" onchange="document.body.classList.toggle(\'show-used\',this.checked)"> إظهار الأكواد المستخدمة</label>'
     + '<button onclick="window.print()">طباعة</button></div>'
+    + '<div class="phead"><div class="brand"><span class="mk">◈</span> مدينة العلم</div>'
+    + '<div class="side"><div><b>كروت أكواد</b> — ' + esc(opts.className) + ' · ' + esc(opts.classCode) + '</div>'
+    + '<div class="url">افتح اللعبة: ' + esc(gameUrl) + ' واكتب الكود</div></div></div>'
+    + '<div class="rule"></div>'
+    + '<div class="marks"><i></i><i></i><i></i><i></i></div>'
     + '<div class="grid">' + cards + '</div></body></html>';
   const w = window.open('', '_blank');
   if (!w) { toast('المتصفح منع فتح نافذة الطباعة'); return; }
