@@ -239,7 +239,6 @@ const ADMIN_NAV = [
 const TEACHER_NAV = [
   ['t-home', 'نظرة عامة'],
   ['t-classes', 'فصولي'],
-  ['t-students', 'طلابي'],
   ['t-curriculum', 'المنهج']
 ];
 
@@ -260,7 +259,7 @@ function buildNav() {
 const TITLES = {
   overview: 'نظرة عامة', students: 'الطلاب', classes: 'الفصول', docs: 'المنهج',
   books: 'الكتب', teachers: 'المعلمون', schools: 'المدارس', stats: 'الإحصائيات',
-  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 't-students': 'طلابي',
+  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي',
   't-curriculum': 'المنهج'
 };
 
@@ -997,7 +996,7 @@ SCREENS['t-classes'] = async (host) => {
     { label: 'مستخدم', render: r => String(stats(r.class_id).used) },
     { label: 'متاح', render: r => String(stats(r.class_id).free) },
     { label: 'آخر نشاط', render: r => fmtDate(r.last_seen) },
-    { label: '', render: r => btn('الطلاب', 'sec', () => { S.cache.class = r.class_id; go('t-students'); }) }
+    { label: '', render: r => btn('افتح الفصل', 'sec', () => { S.cache.class = r.class_id; go('t-classes'); }) }
   ], rows, 'مفيش فصول لسه — اعمل أول فصل.');
   host.appendChild(c);
 
@@ -1020,6 +1019,7 @@ SCREENS['t-classes'] = async (host) => {
       { label: 'الحالة', render: x => x.used ? pill('مستخدم', 'ok') : pill('متاح') },
       { label: 'آخر دخول', render: x => x.last_seen ? fmtDate(x.last_seen) : '—' },
       { label: 'QR', render: x => qrNode(x.code, 72) || '—' },
+      { label: 'الجهاز', render: x => x.device_bound ? pill('مربوط', 'ok') : pill('مش مربوط') },
       { label: '', cls: 'acts', render: x => {
           const w = el('div', 'row'); w.style.gap = '6px';
           w.appendChild(btn('بيانات', 'sec', () => renameStudent(x, r)));
@@ -1028,8 +1028,52 @@ SCREENS['t-classes'] = async (host) => {
         } }
     ], codes, 'مفيش أكواد لسه — الأكواد بتتولّد تلقائيًا مع إنشاء الفصل.');
     host.appendChild(cc);
+
+    const rep = await rpc('class_report', { p_class_id: r.class_id });
+    const sh = el('div', 'row');
+    sh.appendChild(btn('إضافة طالب', '', () => addStudentModal(r.class_id)));
+    const sc = card('طلاب «' + r.name + '» · ' + ((rep || []).length) + ' طالب', sh);
+    const sbox = el('div'); sbox.style.marginTop = '6px'; sc.appendChild(sbox);
+    table(sbox, STUDENT_COLS, rep || [], 'مفيش طلبة في الفصل ده — زوّد طالب أو اقرأ الكود للطلبة.');
+    host.appendChild(sc);
   }
 };
+
+const STUDENT_COLS = [
+  { label: 'الطالب', render: r => r.display_name },
+  { label: 'محاولات', render: r => String(num(r.attempts)) },
+  { label: 'دقة', render: r => (r.accuracy == null ? '—' : r.accuracy + '%') },
+  { label: 'وثائق بدأها', render: r => String(num(r.docs_started)) },
+  { label: 'أتقن', render: r => String(num(r.docs_stamped)) },
+  { label: 'إتقان %', render: r => (r.mastery_pct == null ? '—' : r.mastery_pct + '%') },
+  { label: 'آخر ظهور', render: r => fmtDate(r.last_seen) }
+];
+
+function addStudentModal(classId) {
+  if (!classId) return;
+  modal('إضافة طالب', (body) => {
+    const f1 = el('div', 'field'); f1.appendChild(el('label', null, 'اسم الطالب'));
+    const n = el('input'); n.type = 'text'; f1.appendChild(n); body.appendChild(f1);
+    const f2 = el('div', 'field'); f2.appendChild(el('label', null, 'رقم موبايل ولي الأمر (اختياري — للاسترجاع)'));
+    const p = el('input'); p.type = 'tel'; p.dir = 'ltr'; f2.appendChild(p); body.appendChild(f2);
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    const b = btn('إضافة', '', async () => {
+      showErr(err, '');
+      if ((n.value || '').trim().length < 2) { showErr(err, 'اكتب اسم الطالب.'); return; }
+      b.disabled = true;
+      try {
+        const res = await rpc('teacher_create_student', { p_class_id: classId, p_name: (n.value || '').trim(), p_phone: (p.value || '').trim() || null });
+        closeModal();
+        modal('كود الطالب', (bb) => {
+          bb.appendChild(el('p', 'sub', 'اقرأ الكود للطالب دلوقتي — مش هيتعرض تاني.'));
+          bb.appendChild(el('div', 'bigcode', res.code));
+        });
+        await go('t-classes');
+      } catch (e) { showErr(err, errText(e)); b.disabled = false; }
+    });
+    body.appendChild(b);
+  });
+}
 
 function copyCodes(codes) {
   const txt = (codes || []).map(x => x.code).join('\n');
@@ -1074,91 +1118,39 @@ function renameStudent(x, r) {
   });
 }
 
-SCREENS['t-students'] = async (host) => {
-  const classes = await rpc('list_classes');
-  host.innerHTML = '';
-  const bar = el('div', 'row');
-  bar.style.marginBottom = '12px';
-  const sel = el('select');
-  sel.className = 'mono';
-  sel.style.padding = '10px';
-  (classes || []).forEach(c => {
-    const o = el('option', null, c.name + ' · ' + c.code);
-    o.value = c.class_id; sel.appendChild(o);
-  });
-  if (S.cache.class) sel.value = S.cache.class;
-  bar.appendChild(sel);
-  const addBtn = btn('إضافة طالب', '', async () => {
-    const classId = sel.value;
-    if (!classId) return;
-    modal('إضافة طالب', (body) => {
-      const f1 = el('div', 'field'); f1.appendChild(el('label', null, 'اسم الطالب')); const n = el('input'); n.type = 'text'; f1.appendChild(n); body.appendChild(f1);
-      const f2 = el('div', 'field'); f2.appendChild(el('label', null, 'رقم الموبايل (اختياري — للاسترجاع)')); const p = el('input'); p.type = 'tel'; p.dir = 'ltr'; f2.appendChild(p); body.appendChild(f2);
-      const b = btn('إضافة', '', async () => {
-        try {
-          const res = await rpc('teacher_create_student', { p_class_id: classId, p_name: (n.value || '').trim(), p_phone: (p.value || '').trim() || null });
-          closeModal();
-          modal('كود الطالب', (bb) => {
-            bb.appendChild(el('p', 'sub', 'اقرأ الكود للطالب دلوقتي — مش هيتعرض تاني.'));
-            bb.appendChild(el('div', 'bigcode', res.code));
-          });
-          await go('t-students');
-        } catch (e) { showErr($('err-app'), errText(e)); }
-      });
-      body.appendChild(b);
-    });
-  });
-  bar.appendChild(addBtn);
-  host.appendChild(bar);
-
-  const classId = sel.value;
-  sel.onchange = () => { S.cache.class = sel.value; go('t-students'); };
-  if (!classId) { host.appendChild(el('div', 'muted', 'اعمل فصل الأول.')); return; }
-
-  const rep = await rpc('class_report', { p_class_id: classId });
-  const c = card('مستويات الطلاب');
-  const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
-  table(box, [
-    { label: 'الطالب', render: r => r.display_name },
-    { label: 'محاولات', render: r => String(num(r.attempts)) },
-    { label: 'دقة', render: r => (r.accuracy == null ? '—' : r.accuracy + '%') },
-    { label: 'وثائق بدأها', render: r => String(num(r.docs_started)) },
-    { label: 'أتقن', render: r => String(num(r.docs_stamped)) },
-    { label: 'إتقان %', render: r => (r.mastery_pct == null ? '—' : r.mastery_pct + '%') },
-    { label: 'آخر ظهور', render: r => fmtDate(r.last_seen) }
-  ], rep, 'مفيش طلبة في الفصل ده.');
-  host.appendChild(c);
-};
-
 SCREENS['t-curriculum'] = async (host) => {
-  const data = await rpc('teacher_curriculum', S.tClass ? { p_class_id: S.tClass } : {});
+  const first = await rpc('teacher_curriculum', S.tClass ? { p_class_id: S.tClass } : {});
   host.innerHTML = '';
-  const classes = (data && data.classes) || [];
-  if (!data || !data.class_id) {
+  if (!first || !first.class_id) {
     const c0 = card('المنهج');
     c0.appendChild(el('div', 'muted', 'لسه مفيش فصل على حسابك. اعمل فصل من «فصولي» الأول.'));
     host.appendChild(c0);
     return;
   }
-  S.tClass = data.class_id;
-  const top = el('div', 'row');
-  top.style.justifyContent = 'space-between';
-  top.style.marginBottom = '8px';
-  if (classes.length > 1) {
-    const labels = {}; classes.forEach(c => { labels[c.id] = c.name + ' — ' + c.code; });
-    const sel = select(classes.map(c => c.id), data.class_id, labels);
-    sel.onchange = () => { S.tClass = sel.value; go('t-curriculum'); };
-    const w = el('div', 'row');
-    w.appendChild(el('div', 'muted', 'الفصل: '));
-    w.appendChild(sel);
-    top.appendChild(w);
-  } else {
-    top.appendChild(el('div', 'muted', 'الفصل: ' + (data.class_name || '')));
+  S.tClass = first.class_id;
+  const classes = (first.classes && first.classes.length) ? first.classes : [{ id: first.class_id, name: first.class_name || '' }];
+  const per = [];
+  for (const c of classes) {
+    const d = (c.id === first.class_id) ? first : await rpc('teacher_curriculum', { p_class_id: c.id });
+    per.push({ id: c.id, name: c.name || (d && d.class_name) || '', data: d || {} });
   }
-  host.appendChild(top);
-  host.appendChild(el('div', 'hint', 'المستوى اللي بتغيّره هنا لفصلك بس — باقي الفصول والمنهج الأساسي مش بيتأثروا.'));
 
-  const tabs = data.tabs || [];
+  const lvl = {};
+  per.forEach(p => {
+    ((p.data.tabs) || []).forEach(tt => (tt.books || []).forEach(bb => (bb.docs || []).forEach(dd => {
+      if (!lvl[dd.slug]) lvl[dd.slug] = {};
+      lvl[dd.slug][p.id] = dd.level;
+    })));
+  });
+
+  const head = el('div', 'row');
+  head.style.justifyContent = 'space-between';
+  head.style.marginBottom = '8px';
+  head.appendChild(el('b', null, 'المنهج كامل · ' + per.length + ' فصل'));
+  host.appendChild(head);
+  host.appendChild(el('div', 'hint', 'المنهج كله بكل تبويباته وكتبه، وجنب كل وثيقة عمود لكل فصل من فصولك. غيّر مستوى الوثيقة لفصل معيّن من خانته واضغط حفظ — التغيير بيخص الفصل ده بس.'));
+
+  const tabs = first.tabs || [];
   if (!tabs.length) { host.appendChild(el('div', 'muted', 'مفيش منهج منشور لسه.')); return; }
   tabs.forEach(t => {
     const c = card(t.name + (t.sub ? ' — ' + t.sub : ''));
@@ -1171,34 +1163,38 @@ SCREENS['t-curriculum'] = async (host) => {
       bh.appendChild(el('b', null, b.name));
       bh.appendChild(b.pdf_url ? pill('PDF متاح', 'ok') : pill('مفيش PDF', 'warn'));
       c.appendChild(bh);
-      const box = el('div');
-      c.appendChild(box);
+      const box = el('div'); c.appendChild(box);
       const docs = b.docs || [];
       if (!docs.length) { box.appendChild(el('div', 'muted', 'الكتاب ده مفيش فيه وثائق منشورة.')); return; }
-      table(box, [
+      const cols = [
         { label: 'الوثيقة', render: d => d.title || d.slug },
         { label: 'أسئلة', render: d => String(d.questions || 0) },
-        { label: 'مستوى المنهج', render: d => String(d.base_level) },
-        { label: 'مستوى فصلك', render: d => {
-            const inp = input('number', d.level);
-            inp.min = '1'; inp.max = '10'; inp.step = '1';
-            inp.style.width = '76px';
-            const sv = btn('حفظ', 'sec', async () => {
-              const v = Number(inp.value);
-              if (!v || v < 1 || v > 10) { toast('المستوى من ١ لـ ١٠', true); return; }
-              sv.disabled = true;
-              try {
-                await rpc('class_doc_level_set', { p_doc_id: d.slug, p_level: v, p_class_id: data.class_id });
-                toast('اتحفظ لفصلك');
-              } catch (e) { toast(errText(e), true); }
-              sv.disabled = false;
-            });
-            const w = el('div', 'row');
-            w.style.gap = '6px';
-            w.appendChild(inp); w.appendChild(sv);
-            return w;
-          } }
-      ], docs, 'مفيش وثائق.');
+        { label: 'مستوى المنهج', render: d => String(d.base_level) }
+      ];
+      per.forEach(p => {
+        cols.push({ label: p.name, render: d => {
+          const cur = (lvl[d.slug] || {})[p.id];
+          const inp = input('number', cur);
+          inp.min = '1'; inp.max = '10'; inp.step = '1'; inp.style.width = '70px';
+          const sv = btn('حفظ', 'sec', async () => {
+            const v = Number(inp.value);
+            if (!v || v < 1 || v > 10) { toast('المستوى من ١ لـ ١٠', true); return; }
+            sv.disabled = true;
+            try {
+              await rpc('class_doc_level_set', { p_doc_id: d.slug, p_level: v, p_class_id: p.id });
+              if (!lvl[d.slug]) lvl[d.slug] = {};
+              lvl[d.slug][p.id] = v;
+              toast('اتحفظ لـ' + p.name);
+            } catch (e) { toast(errText(e), true); }
+            sv.disabled = false;
+          });
+          const w = el('div', 'row');
+          w.style.gap = '6px';
+          w.appendChild(inp); w.appendChild(sv);
+          return w;
+        } });
+      });
+      table(box, cols, docs, 'مفيش وثائق.');
     });
     host.appendChild(c);
   });
