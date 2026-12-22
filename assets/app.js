@@ -894,4 +894,15 @@ $('login-form').addEventListener('submit', async (e) => {
 $('btn-out').onclick = async () => { await S.sb.auth.signOut(); S.session = null; S.screen = null; show('view-login'); };
 $('btn-menu').onclick = () => $('sidebar').classList.toggle('open');
 
-initSupabase().catch((e) => { show('view-login'); showErr($('login-err'), 'مش قادر أتصل بالسيرفر: ' + errText(e)); });
+/* الإقلاع: نظهر شاشة الدخول فورًا، والزرار مقفول لحد ما المكتبة تجهز */
+show('view-login');
+$('btn-login').disabled = true;
+$('btn-login').textContent = 'بنجهّز...';
+initSupabase()
+  .then(() => { $('btn-login').disabled = false; $('btn-login').textContent = 'دخول'; })
+  .catch(() => {
+    show('view-login');
+    $('btn-login').disabled = true;
+    $('btn-login').textContent = 'دخول';
+    showErr($('login-err'), 'مش قادر أحمّل الاتصال، جرّب تحديث الصفحة.');
+  });
