@@ -181,7 +181,8 @@ const ADMIN_NAV = [
   ['teachers', 'المعلمون والمدارس'],
   ['plans', 'الباقات'],
   ['stats', 'الإحصائيات'],
-  ['monsters', 'الوحوش']
+  ['monsters', 'الوحوش'],
+  ['farm', 'الأرض والمهام']
 ];
 const TEACHER_NAV = [
   ['t-home', 'نظرة عامة'],
@@ -847,6 +848,218 @@ SCREENS['t-plan'] = async (host) => {
   c.appendChild(box);
   host.appendChild(c);
 };
+
+
+/* ============================== الأرض والمهام ============================== */
+const GAME_CONTENT_URL = (CFG.gameUrl || '').replace(/madina-city\.html.*$/, '') + 'assets/content.js';
+
+async function gameDefaults() {
+  try {
+    const r = await fetch(GAME_CONTENT_URL + '?t=' + Date.now());
+    if (!r.ok) return null;
+    const txt = await r.text();
+    const i = txt.indexOf('GAME_CONTENT_RAW');
+    if (i < 0) return null;
+    const start = txt.indexOf('"', txt.indexOf('=', i));
+    let end = -1;
+    for (let k = start + 1; k < txt.length; k++) {
+      if (txt[k] === '\\') { k++; continue; }
+      if (txt[k] === '"') { end = k; break; }
+    }
+    if (start < 0 || end < 0) return null;
+    const raw = JSON.parse(txt.slice(start, end + 1));
+    return typeof raw === 'string' ? JSON.parse(raw) : raw;
+  } catch (e) { return null; }
+}
+
+async function gameOverrides() {
+  try { const r = await rpc('game_config_public'); return (r && r.sections) || {}; }
+  catch (e) { return {}; }
+}
+
+function monthsText(a) { return Array.isArray(a) ? a.join(',') : ''; }
+function monthsParse(t) {
+  return String(t || '').split(/[^0-9]+/).filter(Boolean).map(Number).filter(n => n >= 1 && n <= 12);
+}
+
+async function saveSection(key, value) {
+  await rpc('admin_game_config_save', { p_key: key, p_value: value });
+  toast('اتحفظ');
+  await go('farm');
+}
+
+SCREENS.farm = async (host) => {
+  const [over, def] = await Promise.all([gameOverrides(), gameDefaults()]);
+  const farm = Object.assign({}, (def && def.farm) || {}, over.farm || {});
+  const crops = Array.isArray(farm.crops) ? farm.crops.slice() : [];
+  const fqs = Array.isArray(farm.questions) ? farm.questions.slice() : [];
+  const missions = Array.isArray(over.missions) ? over.missions.slice()
+    : (Array.isArray(def && def.missions) ? def.missions.slice() : []);
+  const editedFarm = !!(over.farm), editedMis = !!over.missions;
+
+  host.innerHTML = '';
+
+  const head1 = el('div', 'row');
+  head1.appendChild(btn('محصول جديد', '', () => cropForm(null, crops, fqs)));
+  if (editedFarm) head1.appendChild(btn('رجّع الأصل', 'sec', async () => {
+    if (!confirm('هيتمسح تعديل الأرض كله وترجع للنسخة الأصلية. متأكد؟')) return;
+    await rpc('admin_game_config_delete', { p_key: 'farm' }); toast('رجع الأصل'); await go('farm');
+  }));
+  const c1 = card('المحاصيل' + (editedFarm ? ' (معدّلة)' : ''), head1);
+  const b1 = el('div'); b1.style.marginTop = '6px'; c1.appendChild(b1);
+  table(b1, [
+    { label: 'الاسم', render: x => x.name },
+    { label: 'الموسم', render: x => x.season || '—' },
+    { label: 'الشهور', render: x => monthsText(x.months) || '—' },
+    { label: 'ساعات النمو', render: x => String(num(x.growH)) },
+    { label: 'ساعات الري', render: x => String(num(x.waterH)) },
+    { label: 'أكل', render: x => String(num(x.food)) },
+    { label: 'ذهب', render: x => String(num(x.gold)) },
+    { label: 'تكلفة البذور', render: x => String(num(x.seedCost)) },
+    { label: 'المسافات', render: x => x.spacing || '—' },
+    { label: '', cls: 'acts', render: x => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('تعديل', 'sec', () => cropForm(x, crops, fqs)));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('حذف ' + (x.name || x.id) + '؟')) return;
+          await saveSection('farm', { crops: crops.filter(y => y !== x), questions: fqs });
+        }));
+        return w;
+      } }
+  ], crops, 'مفيش محاصيل — دوس «محصول جديد».');
+  host.appendChild(c1);
+
+  const head2 = el('div', 'row');
+  head2.appendChild(btn('سؤال جديد', '', () => fqForm(null, crops, fqs)));
+  const c2 = card('أسئلة الأرض', head2);
+  const b2 = el('div'); b2.style.marginTop = '6px'; c2.appendChild(b2);
+  table(b2, [
+    { label: 'السؤال', render: x => x.q },
+    { label: 'الاختيارات', render: x => (Array.isArray(x.a) ? x.a.join(' / ') : '') },
+    { label: 'الصح', render: x => (Array.isArray(x.a) && x.a[num(x.c)] != null ? x.a[num(x.c)] : '—') },
+    { label: 'ليه', render: x => x.why || '—' },
+    { label: '', cls: 'acts', render: x => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('تعديل', 'sec', () => fqForm(x, crops, fqs)));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('حذف السؤال؟')) return;
+          await saveSection('farm', { crops: crops, questions: fqs.filter(y => y !== x) });
+        }));
+        return w;
+      } }
+  ], fqs, 'مفيش أسئلة — دوس «سؤال جديد».');
+  host.appendChild(c2);
+
+  const head3 = el('div', 'row');
+  head3.appendChild(btn('مهمة جديدة', '', () => missionForm(null, missions)));
+  if (editedMis) head3.appendChild(btn('رجّع الأصل', 'sec', async () => {
+    if (!confirm('هيتمسح تعديل المهام وترجع النسخة الأصلية. متأكد؟')) return;
+    await rpc('admin_game_config_delete', { p_key: 'missions' }); toast('رجع الأصل'); await go('farm');
+  }));
+  const c3 = card('المهام' + (editedMis ? ' (معدّلة)' : ''), head3);
+  const b3 = el('div'); b3.style.marginTop = '6px'; c3.appendChild(b3);
+  table(b3, [
+    { label: 'المهمة', render: x => x.t },
+    { label: 'النوع', render: x => x.kind || '—' },
+    { label: 'العدد', render: x => (x.n == null ? '—' : String(x.n)) },
+    { label: 'الوجهة', render: x => x.go || '—' },
+    { label: '', cls: 'acts', render: x => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('تعديل', 'sec', () => missionForm(x, missions)));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('حذف المهمة؟')) return;
+          await saveSection('missions', missions.filter(y => y !== x));
+        }));
+        return w;
+      } }
+  ], missions, 'مفيش مهام.');
+  host.appendChild(c3);
+
+  const note = el('div', 'muted', editedFarm || editedMis
+    ? 'التعديلات محفوظة على السيرفر واللعبة بتقراها أول ما تفتح.'
+    : 'اللعبة شغالة دلوقتي على المحتوى المدمج — أي حفظ هنا يبقى تعديل فوقه.');
+  note.style.marginTop = '10px';
+  host.appendChild(note);
+};
+
+function cropForm(c, crops, fqs) {
+  modal(c ? 'تعديل محصول' : 'محصول جديد', (body) => {
+    const id = field(body, 'المعرّف (إنجليزي)', input('text', c ? c.id : ''));
+    id.dir = 'ltr';
+    const name = field(body, 'الاسم', input('text', c ? c.name : ''));
+    const season = field(body, 'الموسم', input('text', c ? (c.season || '') : ''));
+    const months = field(body, 'الشهور (أرقام من ١ لـ١٢ مفصولة بفاصلة)', input('text', c ? monthsText(c.months) : ''));
+    months.dir = 'ltr';
+    const growH = field(body, 'ساعات النمو', input('number', c ? c.growH : 4));
+    const waterH = field(body, 'ساعات الري', input('number', c ? c.waterH : 2));
+    const food = field(body, 'قيمة الأكل', input('number', c ? c.food : 0));
+    const gold = field(body, 'الذهب', input('number', c ? c.gold : 0));
+    const seedCost = field(body, 'تكلفة البذور', input('number', c ? c.seedCost : 0));
+    const spacing = field(body, 'المسافات', input('text', c ? (c.spacing || '') : ''));
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    body.appendChild(btn('حفظ', '', async (ev) => {
+      const b = ev.target; showErr(err, '');
+      const i = (id.value || '').trim();
+      const n = (name.value || '').trim();
+      if (!i || !n) { showErr(err, 'المعرّف والاسم مطلوبين.'); return; }
+      b.disabled = true;
+      const item = {
+        id: i, name: n, season: (season.value || '').trim(),
+        months: monthsParse(months.value),
+        growH: Number(growH.value || 0), waterH: Number(waterH.value || 0),
+        food: Number(food.value || 0), gold: Number(gold.value || 0),
+        seedCost: Number(seedCost.value || 0), spacing: (spacing.value || '').trim()
+      };
+      const next = c ? crops.map(x => x === c ? item : x) : crops.concat([item]);
+      try { await saveSection('farm', { crops: next, questions: fqs }); }
+      catch (e) { showErr(err, errText(e)); b.disabled = false; }
+    }));
+  });
+}
+
+function fqForm(q, crops, fqs) {
+  modal(q ? 'تعديل سؤال الأرض' : 'سؤال أرض جديد', (body) => {
+    const qq = field(body, 'السؤال', textarea(q ? q.q : '', 2));
+    const opts = [0, 1, 2, 3].map(k => field(body, 'الاختيار ' + (k + 1), input('text', q && q.a ? (q.a[k] || '') : '')));
+    const correct = field(body, 'رقم الاختيار الصح (١ لـ٤)', input('number', q ? (num(q.c) + 1) : 1));
+    const why = field(body, 'ليه (الشرح)', textarea(q ? (q.why || '') : '', 2));
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    body.appendChild(btn('حفظ', '', async (ev) => {
+      const b = ev.target; showErr(err, '');
+      const text = (qq.value || '').trim();
+      const a = opts.map(o => (o.value || '').trim());
+      if (!text || a.some(x => !x)) { showErr(err, 'السؤال والاختيارات الأربعة مطلوبين.'); return; }
+      const cIdx = Math.min(3, Math.max(0, Number(correct.value || 1) - 1));
+      b.disabled = true;
+      const item = { q: text, a: a, c: cIdx, why: (why.value || '').trim() };
+      const next = q ? fqs.map(x => x === q ? item : x) : fqs.concat([item]);
+      try { await saveSection('farm', { crops: crops, questions: next }); }
+      catch (e) { showErr(err, errText(e)); b.disabled = false; }
+    }));
+  });
+}
+
+function missionForm(m, missions) {
+  modal(m ? 'تعديل مهمة' : 'مهمة جديدة', (body) => {
+    const t = field(body, 'نص المهمة', textarea(m ? m.t : '', 2));
+    const kind = field(body, 'النوع (kind)', input('text', m ? (m.kind || '') : ''));
+    kind.dir = 'ltr';
+    const n = field(body, 'العدد المطلوب', input('number', m && m.n != null ? m.n : 1));
+    const go_ = field(body, 'الوجهة (go)', input('text', m ? (m.go || '') : ''));
+    go_.dir = 'ltr';
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    body.appendChild(btn('حفظ', '', async (ev) => {
+      const b = ev.target; showErr(err, '');
+      const text = (t.value || '').trim();
+      if (!text) { showErr(err, 'نص المهمة مطلوب.'); return; }
+      b.disabled = true;
+      const item = { t: text, kind: (kind.value || '').trim(), n: Number(n.value || 1), go: (go_.value || '').trim() };
+      const next = m ? missions.map(x => x === m ? item : x) : missions.concat([item]);
+      try { await saveSection('missions', next); }
+      catch (e) { showErr(err, errText(e)); b.disabled = false; }
+    }));
+  });
+}
 
 /* ============================== الإقلاع ============================== */
 function show(view) {
