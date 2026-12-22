@@ -1,0 +1,1774 @@
+import { CFG } from './config.js';
+
+/* =====================================================================
+   مدينة العلم — لوحة موحّدة (أدمن + معلم) في صفحة واحدة
+   الصلاحيات كلها على السيرفر (admin_guard / auth.uid)؛ الواجهة بتعرض بس.
+   ===================================================================== */
+
+const S = {
+  sb: null,
+  session: null,
+  who: null,          // نتيجة whoami
+  role: null,         // 'admin' | 'teacher'
+  screen: null,
+  cache: {}
+};
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+function showErr(node, msg) { if (!node) return; node.textContent = msg || ''; node.hidden = !msg; }
+function errText(e) { return (e && (e.message || e.error_description)) || String(e); }
+
+function toast(msg, bad) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast on' + (bad ? ' bad' : '');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.className = 'toast'; }, 2800);
+}
+
+function fmtDate(v) {
+  if (!v) return '—';
+  try { return new Date(v).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  catch (e) { return String(v); }
+}
+function fmtDay(v) {
+  if (!v) return '—';
+  try { return new Date(v).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' }); }
+  catch (e) { return String(v); }
+}
+function num(v) { return v == null ? 0 : Number(v); }
+
+/* جوجل درايف: نقبل أي شكل لينك أو الـID لوحده، ونحوّله لصيغة العرض */
+function driveFileId(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  let m = s.match(/\/file\/d\/([-\w]{10,})/);
+  if (m) return m[1];
+  m = s.match(/[?&]id=([-\w]{10,})/);
+  if (m) return m[1];
+  if (/^[-\w]{20,}$/.test(s)) return s;
+  return '';
+}
+function drivePreview(id) { return id ? 'https://drive.google.com/file/d/' + id + '/preview' : ''; }
+
+/* ------------------------------ QR ------------------------------ */
+function qrSvgTag(text, cellSize, margin) {
+  if (typeof qrcode !== 'function') return '';
+  const q = qrcode(0, 'M');
+  q.addData(String(text));
+  q.make();
+  const m = margin == null ? 4 : margin;
+  let tag = q.createSvgTag({ cellSize: cellSize || 3, margin: m, scalable: true });
+  tag = tag.replace('>', '><rect width="100%" height="100%" fill="#ffffff"/>');
+  return tag;
+}
+function qrNode(text, px) {
+  try {
+    const tag = qrSvgTag(text, 3, 4);
+    if (!tag) return null;
+    const w = el('span', 'qrbox');
+    w.innerHTML = tag;
+    const svg = w.querySelector('svg');
+    if (svg) { svg.setAttribute('width', (px || 72) + 'px'); svg.setAttribute('height', (px || 72) + 'px'); }
+    w.title = 'اضغط لتحميل الـQR';
+    w.style.cursor = 'pointer';
+    w.onclick = () => downloadQr(text);
+    return w;
+  } catch (e) { return null; }
+}
+function downloadQr(code) {
+  try {
+    const tag = qrSvgTag(code, 10, 4);
+    if (!tag) { toast('مكتبة الـQR مش محمّلة', true); return; }
+    const blob = new Blob([tag], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = el('a');
+    a.href = url; a.download = 'qr-' + String(code) + '.svg';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+    toast('اتحمّل QR · ' + code);
+  } catch (e) { toast('مش قادر أحمّل الـQR', true); }
+}
+
+async function rpc(name, args) {
+  const { data, error } = await S.sb.rpc(name, args || {});
+  if (error) throw new Error(error.message || String(error));
+  return data;
+}
+
+/* ------------------------------ جداول ------------------------------ */
+function table(box, cols, rows, emptyText) {
+  box.innerHTML = '';
+  if (!rows || !rows.length) { box.appendChild(el('div', 'muted', emptyText || 'مفيش بيانات لسه.')); return; }
+  const t = el('table', 'tbl');
+  const thead = el('thead'); const hr = el('tr');
+  cols.forEach(c => hr.appendChild(el('th', null, c.label)));
+  thead.appendChild(hr); t.appendChild(thead);
+  const tb = el('tbody');
+  rows.forEach(r => {
+    const tr = el('tr');
+    cols.forEach(c => {
+      const td = el('td');
+      td.dataset.label = c.label;
+      if (c.cls) td.className = c.cls;
+      const v = c.render ? c.render(r) : r[c.key];
+      if (v instanceof Node) td.appendChild(v);
+      else td.textContent = (v == null || v === '') ? '—' : String(v);
+      tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); box.appendChild(t);
+}
+
+function pill(text, kind) { return el('span', 'pill' + (kind ? ' ' + kind : ''), text); }
+function btn(label, cls, onclick) { const b = el('button', 'btn ' + (cls || 'sec') + ' sm', label); b.onclick = onclick; return b; }
+function card(title, extra) {
+  const c = el('div', 'card');
+  if (title) {
+    const row = el('div', 'row'); row.style.justifyContent = 'space-between';
+    row.appendChild(el('h2', 'h2', title));
+    if (extra) row.appendChild(extra);
+    c.appendChild(row);
+  }
+  return c;
+}
+function statBox(k, v, s) {
+  const c = el('div', 'stat');
+  c.appendChild(el('div', 'k', k));
+  c.appendChild(el('div', 'v', String(v == null ? 0 : v)));
+  if (s) c.appendChild(el('div', 's', s));
+  return c;
+}
+
+function input(type, value, placeholder) {
+  const i = el('input');
+  i.type = type || 'text';
+  if (value != null && value !== '') i.value = value;
+  if (placeholder) i.placeholder = placeholder;
+  if (type === 'number') { i.dir = 'ltr'; i.inputMode = 'numeric'; }
+  return i;
+}
+function textarea(value, rows) {
+  const t = el('textarea');
+  t.rows = rows || 6;
+  t.style.width = '100%';
+  t.style.fontFamily = 'inherit';
+  t.style.padding = '10px';
+  t.style.border = '1px solid var(--line)';
+  t.style.borderRadius = '11px';
+  if (value) t.value = value;
+  return t;
+}
+function select(options, value, labels) {
+  const s = el('select');
+  s.style.padding = '10px';
+  s.style.border = '1px solid var(--line)';
+  s.style.borderRadius = '11px';
+  options.forEach((o) => {
+    const op = el('option', null, (labels && labels[o]) || o);
+    op.value = o;
+    if (o === value) op.selected = true;
+    s.appendChild(op);
+  });
+  return s;
+}
+function field(body, label, node) {
+  const w = el('div', 'field');
+  w.appendChild(el('label', null, label));
+  w.appendChild(node);
+  body.appendChild(w);
+  return node;
+}
+
+function apiUrl(path) {
+  const base = String(CFG.apiUrl || (String(CFG.projectUrl).replace(/\/+$/, '') + '/functions/v1/teacher-api')).replace(/\/+$/, '');
+  return base + path;
+}
+async function apiCall(path, payload) {
+  const tok = (S.session && S.session.access_token) || '';
+  const r = await fetch(apiUrl(path), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', apikey: CFG.anonKey, Authorization: 'Bearer ' + tok },
+    body: JSON.stringify(payload || {})
+  });
+  const txt = await r.text();
+  let d = {};
+  try { d = txt ? JSON.parse(txt) : {}; } catch (e) { d = { error: txt }; }
+  if (!r.ok) throw new Error(d.error || ('http ' + r.status));
+  return d;
+}
+
+/* ------------------------------ نوافذ ------------------------------ */
+function closeModal() { $('modal-root').innerHTML = ''; }
+function modal(title, buildBody) {
+  const root = $('modal-root'); root.innerHTML = '';
+  const back = el('div', 'modal-back');
+  const box = el('div', 'modal');
+  const head = el('div', 'mhead');
+  head.appendChild(el('h3', null, title));
+  const x = el('button', 'xbtn', '×');
+  x.setAttribute('aria-label', 'إغلاق');
+  x.addEventListener('click', closeModal);
+  head.appendChild(x);
+  box.appendChild(head);
+  const body = el('div');
+  box.appendChild(body);
+  buildBody(body);
+  back.appendChild(box);
+  back.addEventListener('click', (e) => { if (e.target === back) closeModal(); });
+  root.appendChild(back);
+  return { body, close: closeModal };
+}
+
+/* ------------------------------ التنقل ------------------------------ */
+const ADMIN_NAV = [
+  ['overview', 'نظرة عامة'],
+  ['students', 'الطلاب'],
+  ['classes', 'الفصول'],
+  ['plans', 'الباقات'],
+  ['settings', 'الإعدادات'],
+  ['docs', 'المنهج'],
+  ['books', 'الكتب'],
+  ['teachers', 'المعلمون'],
+  ['schools', 'المدارس'],
+  ['stats', 'الإحصائيات'],
+  ['monsters', 'الوحوش'],
+  ['farm', 'الأرض والمهام']
+];
+const TEACHER_NAV = [
+  ['t-home', 'نظرة عامة'],
+  ['t-classes', 'فصولي'],
+  ['t-curriculum', 'المنهج']
+];
+
+function navItems() { return S.role === 'admin' ? ADMIN_NAV : TEACHER_NAV; }
+
+function buildNav() {
+  const nav = $('nav'); nav.innerHTML = '';
+  navItems().forEach(([id, label]) => {
+    const b = el('button', id === S.screen ? 'on' : '');
+    b.dataset.screen = id;
+    b.appendChild(el('span', 'dot'));
+    b.appendChild(el('span', null, label));
+    b.onclick = () => { $('sidebar').classList.remove('open'); go(id); };
+    nav.appendChild(b);
+  });
+}
+
+const TITLES = {
+  overview: 'نظرة عامة', students: 'الطلاب', classes: 'الفصول', docs: 'المنهج',
+  books: 'الكتب', teachers: 'المعلمون', schools: 'المدارس', stats: 'الإحصائيات',
+  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات', 'settings': 'الإعدادات',
+  't-curriculum': 'المنهج'
+};
+
+async function go(screen) {
+  S.screen = screen;
+  showErr($('err-app'), '');
+  $('screen-title').textContent = TITLES[screen] || '';
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.screen === screen));
+  const host = $('screen'); host.innerHTML = '<div class="loading"><span class="spin"></span> بحمّل...</div>';
+  try {
+    const fn = SCREENS[screen];
+    if (!fn) throw new Error('screen_not_found');
+    await fn(host);
+  } catch (e) {
+    host.innerHTML = '';
+    showErr($('err-app'), errText(e));
+  }
+}
+
+/* ============================== شاشات الأدمن ============================== */
+const SCREENS = {};
+
+SCREENS.overview = async (host) => {
+  const o = await rpc('admin_overview');
+  host.innerHTML = '';
+  const grid = el('div', 'stat-grid');
+  [['وثائق منشورة', o.docs_published], ['مستنية مراجعة (وثائق)', o.docs_pending],
+   ['مستنية مراجعة (أسئلة)', o.questions_pending], ['معلمين', o.teachers],
+   ['فصول', o.classes], ['طلبة', o.students], ['محاولات', o.attempts], ['مدارس', o.schools]]
+    .forEach(([k, v]) => grid.appendChild(statBox(k, v)));
+  host.appendChild(grid);
+  const c = card('أصعب الأسئلة');
+  const box = el('div'); c.appendChild(box);
+  const weak = o.weakest || [];
+  table(box, [
+    { label: 'الوثيقة', cls: 'mono', render: w => w.doc_id || '—' },
+    { label: 'السؤال', cls: 'mono', render: w => w.question_id || '—' },
+    { label: 'محاولات', render: w => String(num(w.attempts)) },
+    { label: 'خطأ %', render: w => (w.wrong_pct == null ? '—' : w.wrong_pct + '%') }
+  ], weak, 'مفيش بيانات كفاية لسه.');
+  host.appendChild(c);
+};
+
+SCREENS.plans = async (host) => {
+  const [plans, subs] = await Promise.all([rpc('admin_plans_list'), rpc('admin_subscriptions_list')]);
+  host.innerHTML = '';
+
+  const head = el('div', 'row');
+  head.appendChild(btn('باقة جديدة', '', () => planForm(null)));
+  head.appendChild(btn('تحديث', 'sec', () => go('plans')));
+  const c = card('الباقات', head);
+  const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
+  table(box, [
+    { label: 'الباقة', render: r => {
+        const i = input('text', r.name); i.style.minWidth = '120px'; r._name = i; return i;
+      } },
+    { label: 'السعر (ج)', render: r => {
+        const i = input('number', r.price_egp); i.style.width = '80px'; r._price = i; return i;
+      } },
+    { label: 'أيام', render: r => {
+        const i = input('number', r.duration_days); i.style.width = '70px'; r._days = i; return i;
+      } },
+    { label: 'أقصى طلاب', render: r => {
+        const i = input('number', r.max_students == null ? '' : r.max_students); i.style.width = '80px'; r._max = i; return i;
+      } },
+    { label: 'أقصى فصول', render: r => {
+        const i = input('number', r.max_classes == null ? '' : r.max_classes); i.style.width = '80px'; r._cls = i; return i;
+      } },
+    { label: 'الترتيب', render: r => {
+        const i = input('number', r.sort); i.style.width = '70px'; r._sort = i; return i;
+      } },
+    { label: 'الحالة', render: r => r.active ? pill('مفعّلة', 'ok') : pill('موقوفة', 'warn') },
+    { label: 'مشتركين', render: r => String(num(r.subscribers)) },
+    { label: 'أوامر', cls: 'acts', render: r => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('حفظ', '', async (ev) => {
+          const b = ev.target; b.disabled = true;
+          try {
+            await rpc('admin_plan_save', {
+              p_id: r.plan_id,
+              p_name: (r._name.value || '').trim(),
+              p_max: r._max.value === '' ? null : Number(r._max.value),
+              p_price: Number(r._price.value || 0),
+              p_days: Number(r._days.value || 30),
+              p_active: !!r.active,
+              p_sort: Number(r._sort.value || 0)
+            });
+            await rpc('admin_plan_save_classes', { p_id: r.plan_id, p_max_classes: r._cls.value === '' ? null : Number(r._cls.value) });
+            toast('اتحفظت «' + (r._name.value || '').trim() + '»');
+            await go('plans');
+          } catch (e) { toast(errText(e), true); b.disabled = false; }
+        }));
+        w.appendChild(btn(r.active ? 'إيقاف' : 'تفعيل', 'sec', async () => {
+          try {
+            await rpc('admin_plan_save', {
+              p_id: r.plan_id, p_name: r.name,
+              p_max: r.max_students, p_price: r.price_egp, p_days: r.duration_days,
+              p_active: !r.active, p_sort: r.sort
+            });
+            toast(r.active ? 'اتوقفت' : 'اتفعّلت'); await go('plans');
+          } catch (e) { toast(errText(e), true); }
+        }));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('حذف باقة «' + r.name + '» نهائي؟')) return;
+          try {
+            await rpc('admin_plan_delete', { p_plan_id: r.plan_id });
+            toast('اتمسحت «' + r.name + '»'); await go('plans');
+          } catch (e) {
+            const t = errText(e);
+            const m = t.match(/plan_in_use:?(\d*)/);
+            toast(m ? ('مش ممكن تحذف باقة «' + r.name + '» — عليها ' + (m[1] || '') + ' معلمين. انقلهم لباقة تانية الأول.') : t, true);
+          }
+        }));
+        return w;
+      } }
+  ], plans, 'مفيش باقات لسه — اعمل باقة جديدة.');
+
+  const head2 = el('div', 'row');
+  head2.appendChild(btn('تحديث', 'sec', () => go('plans')));
+  const c2 = card('طلبات الاشتراك', head2);
+  const box2 = el('div'); box2.style.marginTop = '6px'; c2.appendChild(box2);
+  table(box2, [
+    { label: 'المعلم', render: r => (r.teacher_name || '—') + (r.teacher_uid ? ' · ' + r.teacher_uid : '') },
+    { label: 'الباقة', render: r => r.plan_name || '—' },
+    { label: 'المبلغ', render: r => String(num(r.amount_egp)) + ' ج' },
+    { label: 'رقم التواصل', cls: 'mono', render: r => r.contact_phone || '—' },
+    { label: 'الحالة', render: r => r.status === 'pending' ? pill('مستني موافقة', 'warn') : (r.status === 'active' ? pill('مفعّل', 'ok') : pill(r.status || '—')) },
+    { label: 'اتعمل', render: r => fmtDate(r.created_at) },
+    { label: 'أوامر', cls: 'acts', render: r => {
+        const w = el('div', 'acts');
+        if (r.status === 'pending') w.appendChild(btn('تفعيل', '', async () => {
+          try { await rpc('admin_activate_subscription', { p_sub_id: r.subscription_id }); toast('اتفعّل'); await go('plans'); }
+          catch (e) { toast(errText(e), true); }
+        }));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('حذف طلب «' + (r.teacher_name || '') + '» على باقة «' + (r.plan_name || '') + '»؟')) return;
+          try { await rpc('admin_subscription_delete', { p_sub_id: r.subscription_id }); toast('اتمسح الطلب'); await go('plans'); }
+          catch (e) { toast(errText(e), true); }
+        }));
+        return w;
+      } }
+  ], subs, 'مفيش طلبات اشتراك.');
+  host.appendChild(c);
+  host.appendChild(c2);
+};
+
+function planForm(p) {
+  modal(p ? 'تعديل باقة' : 'باقة جديدة', (body) => {
+    const name = field(body, 'اسم الباقة', input('text', p ? p.name : ''));
+    const price = field(body, 'السعر بالجنيه', input('number', p ? p.price_egp : 0));
+    const days = field(body, 'المدة بالأيام', input('number', p ? p.duration_days : 30));
+    const maxS = field(body, 'أقصى عدد طلاب (فاضي = مفتوح)', input('number', p && p.max_students != null ? p.max_students : ''));
+    const maxC = field(body, 'أقصى عدد فصول (فاضي = مفتوح)', input('number', p && p.max_classes != null ? p.max_classes : ''));
+    const sortIn = field(body, 'الترتيب', input('number', p ? p.sort : 0));
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    body.appendChild(btn('حفظ', '', async (ev) => {
+      const b = ev.target; showErr(err, '');
+      if ((name.value || '').trim().length < 2) { showErr(err, 'اكتب اسم الباقة.'); return; }
+      b.disabled = true;
+      try {
+        await rpc('admin_plan_save', {
+          p_id: p ? p.plan_id : null,
+          p_name: (name.value || '').trim(),
+          p_max: maxS.value === '' ? null : Number(maxS.value),
+          p_price: Number(price.value || 0),
+          p_days: Number(days.value || 30),
+          p_active: true,
+          p_sort: Number(sortIn.value || 0)
+        });
+        closeModal(); toast('اتحفظت'); await go('plans');
+      } catch (e) { showErr(err, errText(e)); b.disabled = false; }
+    }));
+  });
+}
+
+function moveStudent(r) {
+  modal('نقل الطالب · ' + (r.display_name || ''), (body) => {
+    body.appendChild(el('p', 'sub', 'الفصل الحالي: ' + (r.class_name || '—') + ' · ' + (r.class_code || '')));
+    body.appendChild(el('p', 'sub', 'بيانات الطالب كلها هتنتقل معاه. مفيش حاجة هتتمسح.'));
+    const sel = el('select'); sel.style.padding = '10px';
+    const err = el('div', 'err'); err.hidden = true;
+    field(body, 'الفصل الجديد', sel);
+    rpc('admin_classes_list').then((rows) => {
+      (rows || []).filter(c => c.class_id !== r.class_id).forEach(c => {
+        const o = el('option', null, c.name + ' · ' + c.code + (c.teacher_name ? ' · ' + c.teacher_name : ''));
+        o.value = c.class_id; sel.appendChild(o);
+      });
+    }).catch((e) => showErr(err, errText(e)));
+    body.appendChild(err);
+    body.appendChild(btn('انقل الطالب', '', async (ev) => {
+      const b = ev.target; showErr(err, '');
+      if (!sel.value) { showErr(err, 'اختار الفصل الجديد.'); return; }
+      b.disabled = true;
+      try {
+        const res = await rpc('admin_move_student', { p_student_id: r.student_id, p_to_class_id: sel.value });
+        closeModal(); toast('اتنقل لـ' + (res.to_class_name || 'الفصل الجديد')); await go('students');
+      } catch (e) {
+        const t = errText(e);
+        const m = t.match(/class_full:?(\d*)/);
+        showErr(err, m ? ('الفصل الجديد مليان (' + (m[1] || '') + ' طالب).') : (t === 'same_teacher' ? 'الفصل ده لنفس المعلم — اختار فصل معلم تاني.' : t));
+        b.disabled = false;
+      }
+    }));
+  });
+}
+
+SCREENS.settings = async (host) => {
+  const s = await rpc('admin_settings_get');
+  host.innerHTML = '';
+  const c = card('حدود عامة');
+  const rows = [
+    ['max_classes_per_teacher', 'أقصى عدد فصول للمعلم', '٠ = بلا حد'],
+    ['max_students_per_class', 'أقصى عدد طلاب في الفصل', ''],
+    ['codes_per_class', 'عدد الأكواد المتولّدة لكل فصل جديد', '']
+  ];
+  rows.forEach(([key, label, hint]) => {
+    const f = el('div', 'field');
+    f.appendChild(el('label', null, label));
+    const i = input('number', s[key]);
+    i.style.width = '120px';
+    f.appendChild(i);
+    if (hint) f.appendChild(el('p', 'sub', hint));
+    f.appendChild(btn('حفظ', 'sec', async (ev) => {
+      const b = ev.target; b.disabled = true;
+      try { await rpc('admin_settings_set', { p_key: key, p_value: Number(i.value || 0) }); toast('اتحفظ'); }
+      catch (e) { toast(errText(e), true); }
+      b.disabled = false;
+    }));
+    c.appendChild(f);
+  });
+  host.appendChild(c);
+};
+
+SCREENS.students = async (host) => {
+  const rows = await rpc('admin_students_list');
+  host.innerHTML = '';
+  const c = card('الطلاب', btn('تحديث', 'sec', () => go('students')));
+  const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
+  table(box, [
+    { label: 'الطالب', render: r => r.display_name },
+    { label: 'الفصل', render: r => r.class_name || '—' },
+    { label: 'كود الفصل', cls: 'mono', render: r => r.class_code || '—' },
+    { label: 'المعلم', render: r => r.teacher_name || '—' },
+    { label: 'محاولات', render: r => String(num(r.attempts)) },
+    { label: 'دقة', render: r => (r.attempts ? Math.round(100 * num(r.correct) / num(r.attempts)) + '%' : '—') },
+    { label: 'الموبايل', cls: 'mono', render: r => r.phone || '—' },
+    { label: 'الجهاز', render: r => r.device_bound ? pill('مربوط', 'ok') : pill('مش مربوط') },
+    { label: 'آخر ظهور', render: r => fmtDate(r.last_seen) },
+    { label: 'أوامر', cls: 'acts', render: r => btn('نقل الطالب', 'sec', () => moveStudent(r)) }
+  ], rows, 'مفيش طلبة لسه.');
+  host.appendChild(c);
+};
+
+SCREENS.classes = async (host) => {
+  const rows = await rpc('admin_classes_list');
+  const codeMap = {};
+  await Promise.all((rows || []).map(async (r) => {
+    try { codeMap[r.class_id] = await rpc('teacher_class_codes', { p_class_id: r.class_id }); }
+    catch (e) { codeMap[r.class_id] = []; }
+  }));
+  const stats = (id) => {
+    const cs = codeMap[id] || [];
+    const used = cs.filter(x => x.used).length;
+    return { total: cs.length, used: used, free: cs.length - used };
+  };
+  host.innerHTML = '';
+  const tot = (rows || []).reduce((a, r) => {
+    const st = stats(r.class_id); a.total += st.total; a.used += st.used; a.free += st.free; return a;
+  }, { total: 0, used: 0, free: 0 });
+  const sumRow = el('div', 'stat-grid');
+  [['إجمالي الأكواد', tot.total], ['مستخدم', tot.used], ['متاح', tot.free]]
+    .forEach(([k, v]) => sumRow.appendChild(statBox(k, v)));
+  const c = card('الفصول', btn('تحديث', 'sec', () => go('classes')));
+  c.appendChild(sumRow);
+  const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
+  table(box, [
+    { label: 'الكود', cls: 'mono', render: r => r.code },
+    { label: 'الفصل', render: r => r.name },
+    { label: 'المعلم', render: r => r.teacher_name || '—' },
+    { label: 'المدرسة', render: r => r.school_name || '—' },
+    { label: 'مستخدم', render: r => String(stats(r.class_id).used) },
+    { label: 'متاح', render: r => String(stats(r.class_id).free) },
+    { label: 'محاولات', render: r => String(num(r.attempts)) },
+    { label: 'اتعمل', render: r => fmtDate(r.created_at) },
+    { label: '', cls: 'acts', render: r => btn('كروت', 'sec', () => printCards({
+        className: r.name, classCode: r.code,
+        teacherName: r.teacher_name || '', schoolName: r.school_name || '',
+        codes: codeMap[r.class_id] || []
+      })) }
+  ], rows, 'مفيش فصول لسه.');
+  host.appendChild(c);
+};
+
+function docForm(d) {
+  modal(d ? 'تعديل وثيقة' : 'وثيقة جديدة', (body) => {
+    const slug = field(body, 'slug (إنجليزي)', input('text', d ? d.slug : '', 'مثال: cur-ar-jumla'));
+    slug.dir = 'ltr';
+    const title = field(body, 'العنوان', input('text', d ? d.title : ''));
+    const subject = field(body, 'المادة', input('text', d ? (d.subject || '') : ''));
+    const grade = field(body, 'الصف', input('number', d && d.grade != null ? d.grade : ''));
+    const order = field(body, 'الترتيب', input('number', d ? d.order_index : 0));
+    const level = field(body, 'المستوى (من ١ لـ ١٠)', input('number', d && d.level != null ? d.level : 1));
+    level.min = '1'; level.max = '10'; level.step = '1';
+    level.parentNode.after(el('div', 'hint', 'المستوى ده للمنهج الأساسي — بيأثر على كل الفصول. المعلم يقدر يغيّره لفصله لوحده من لوحته.'));
+    const status = field(body, 'الحالة', select(['draft', 'published'], d ? d.status : 'draft', { draft: 'مسودة', published: 'منشور' }));
+    const lines = d && Array.isArray(d.body) ? d.body : [];
+    const bodyTa = field(body, 'النص — فقرة في كل سطر', textarea(lines.join('\n'), 10));
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    const save = btn('حفظ', '', async () => {
+      showErr(err, '');
+      save.disabled = true;
+      try {
+        await rpc('admin_doc_save', {
+          p_id: d ? d.id : null,
+          p_slug: (slug.value || '').trim(),
+          p_title: (title.value || '').trim(),
+          p_subject: (subject.value || '').trim() || null,
+          p_grade: grade.value === '' ? null : Number(grade.value),
+          p_order: Number(order.value || 0),
+          p_level: level.value === '' ? null : Number(level.value),
+          p_body: bodyTa.value.split('\n').map(s => s.trim()).filter(Boolean),
+          p_status: status.value
+        });
+        closeModal();
+        toast('اتحفظت');
+        await go('docs');
+      } catch (e) {
+        showErr(err, /needs_approval/.test(errText(e))
+          ? 'مش هينفع ينشر قبل الموافقة. احفظه مسودة، وافق عليه، وبعدين انشر.'
+          : errText(e));
+        save.disabled = false;
+      }
+    });
+    body.appendChild(save);
+  });
+}
+
+async function questionsModal(d) {
+  const m = modal('أسئلة: ' + d.title, () => {});
+  const body = m.body;
+  body.innerHTML = '';
+  const listBox = el('div');
+  listBox.appendChild(el('div', 'muted', 'بحمّل...'));
+  body.appendChild(listBox);
+  const addBtn = btn('سؤال جديد', '', () => questionForm(d, null, () => questionsModal(d)));
+  addBtn.style.marginTop = '10px';
+
+  async function refresh() {
+    const rows = await rpc('admin_questions_list', { p_doc_id: d.id });
+    table(listBox, [
+      { label: '#', render: q => String(q.order_index) },
+      { label: 'السؤال', render: q => q.prompt },
+      { label: 'الاختيارات', render: q => String((q.choices || []).length) },
+      { label: 'الصح', render: q => String(Number(q.answer_index) + 1) },
+      { label: '', cls: 'acts', render: q => {
+          const w = el('div', 'acts');
+          w.appendChild(btn('تعديل', 'sec', () => questionForm(d, q, refresh)));
+          w.appendChild(btn('حذف', 'danger', async () => {
+            if (!confirm('متأكد من حذف السؤال؟')) return;
+            try { await rpc('admin_question_delete', { p_id: q.id }); await refresh(); }
+            catch (e) { showErr($('err-app'), errText(e)); }
+          }));
+          return w;
+        } }
+    ], rows, 'مفيش أسئلة للوثيقة دي.');
+  }
+  body.appendChild(addBtn);
+  try { await refresh(); } catch (e) { listBox.innerHTML = ''; listBox.appendChild(el('div', 'err', errText(e))); }
+}
+
+function questionForm(d, q, onDone) {
+  modal(q ? 'تعديل سؤال' : 'سؤال جديد', (body) => {
+    const prompt = field(body, 'السؤال', textarea(q ? q.prompt : '', 3));
+    const choices = field(body, 'الاختيارات — اختيار في كل سطر', textarea(q && Array.isArray(q.choices) ? q.choices.join('\n') : '', 4));
+    const answer = field(body, 'رقم الإجابة الصح (١، ٢، ٣…)', input('number', q && q.answer_index != null ? Number(q.answer_index) + 1 : 1));
+    const order = field(body, 'الترتيب', input('number', q ? q.order_index : 0));
+    const level = field(body, 'المستوى (اختياري)', input('text', q && q.level ? q.level : ''));
+    const exp = field(body, 'الشرح (اختياري)', textarea(q ? (q.explanation || '') : '', 2));
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    const save = btn('حفظ', '', async () => {
+      showErr(err, '');
+      const ch = choices.value.split('\n').map(s => s.trim()).filter(Boolean);
+      if (!ch.length) { showErr(err, 'اكتب اختيار واحد على الأقل.'); return; }
+      const ai = Number(answer.value || 1) - 1;
+      if (ai < 0 || ai >= ch.length) { showErr(err, 'رقم الإجابة لازم يكون بين ١ و' + ch.length + '.'); return; }
+      save.disabled = true;
+      try {
+        await rpc('admin_question_save', {
+          p_id: q ? q.id : null,
+          p_doc_id: d.id,
+          p_order: Number(order.value || 0),
+          p_prompt: (prompt.value || '').trim(),
+          p_choices: ch,
+          p_answer: ai,
+          p_explanation: (exp.value || '').trim() || null,
+          p_status: 'published',
+          p_level: (level.value || '').trim() || null
+        });
+        closeModal();
+        toast('اتحفظ السؤال');
+        if (onDone) await onDone();
+      } catch (e) {
+        showErr(err, errText(e));
+        save.disabled = false;
+      }
+    });
+    body.appendChild(save);
+  });
+}
+
+SCREENS.docs = async (host) => {
+  const docs = await rpc('admin_docs_list');
+  host.innerHTML = '';
+  const head = el('div', 'row');
+  head.style.justifyContent = 'space-between';
+  head.appendChild(btn('وثيقة جديدة', '', () => docForm(null)));
+  head.appendChild(btn('تحديث', 'sec', () => go('docs')));
+  const c = card('وثائق المنهج', head);
+  const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
+  const statusPill = (d) => d.status === 'published' ? pill('منشور', 'ok') : pill('مسودة', 'warn');
+  const reviewPill = (d) => d.review_state === 'approved' ? pill('موافق عليه', 'ok')
+    : (d.review_state === 'rejected' ? pill('مرفوض', 'bad') : pill('مستني', 'warn'));
+  table(box, [
+    { label: 'العنوان', render: d => d.title },
+    { label: 'slug', cls: 'mono', render: d => d.slug },
+    { label: 'المستوى', render: d => d.level == null ? '—' : String(d.level) },
+    { label: 'الحالة', render: statusPill },
+    { label: 'المراجعة', render: reviewPill },
+    { label: 'أوامر', cls: 'acts', render: d => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('تعديل', 'sec', () => docForm(d)));
+        w.appendChild(btn('الأسئلة', 'sec', () => questionsModal(d)));
+        w.appendChild(btn(d.status === 'published' ? 'إلغاء النشر' : 'نشر', 'sec', async () => {
+          try { await rpc('admin_publish', { p_kind: 'doc', p_id: d.id, p_on: d.status !== 'published' }); await go('docs'); }
+          catch (e) { showErr($('err-app'), errText(e)); }
+        }));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('متأكد إنك عايز تحذف الوثيقة «' + d.title + '»؟ الحذف ده أرشفة، مش مسح نهائي.')) return;
+          try { await rpc('admin_soft_delete', { p_kind: 'doc', p_id: d.id }); toast('اتحذفت'); await go('docs'); }
+          catch (e) { showErr($('err-app'), errText(e)); }
+        }));
+        w.appendChild(btn(d.review_state === 'approved' ? 'إلغاء الموافقة' : 'موافقة', 'sec', async () => {
+          try {
+            await rpc('admin_review', { p_kind: 'doc', p_id: d.id, p_state: d.review_state === 'approved' ? 'pending' : 'approved' });
+            await go('docs');
+          } catch (e) { showErr($('err-app'), errText(e)); }
+        }));
+        return w;
+      } }
+  ], docs, 'مفيش وثائق.');
+  host.appendChild(c);
+};
+
+SCREENS.books = async (host) => {
+  const tabs = await rpc('admin_curriculum');
+  host.innerHTML = '';
+  const totalBooks = (tabs || []).reduce((n, t) => n + (t.books || []).length, 0);
+  const totalLinks = (tabs || []).reduce((n, t) => n + (t.books || []).reduce((m, b) => m + (b.docs || []).length, 0), 0);
+  const top = el('div', 'stat-grid');
+  top.appendChild(statBox('تبويبات', (tabs || []).length));
+  top.appendChild(statBox('كتب', totalBooks));
+  top.appendChild(statBox('روابط', totalLinks));
+  host.appendChild(top);
+  (tabs || []).forEach(t => {
+    const extra = el('div', 'row');
+    extra.appendChild(pill(String((t.books || []).length) + ' كتاب', t.active ? 'ok' : 'bad'));
+    extra.appendChild(btn('كتاب جديد', '', () => bookForm(null, t)));
+    const c = card(t.name + (t.sub ? ' — ' + t.sub : ''), extra);
+    const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
+    table(box, [
+      { label: 'الكتاب', render: b => b.name },
+      { label: 'الوصف', render: b => b.sub || '—' },
+      { label: 'الوثائق', render: b => {
+          const docs = b.docs || [];
+          if (!docs.length) return '—';
+          const wrap = el('div', 'row');
+          docs.forEach(d => wrap.appendChild(pill(d.title || d.slug, d.exists ? 'ok' : 'bad')));
+          return wrap;
+        } },
+      { label: 'PDF', render: b => b.pdf_url ? pill('مرفوع', 'ok') : pill('مفيش', 'warn') },
+      { label: 'أوامر', cls: 'acts', render: b => btn('تعديل', 'sec', () => bookForm(b, t)) }
+    ], t.books || [], 'مفيش كتب في التبويب ده.');
+    host.appendChild(c);
+  });
+};
+
+async function bookForm(b, tab) {
+  const isNew = !b;
+  let allDocs = [];
+  try { allDocs = await rpc('admin_docs_list'); } catch (e) { allDocs = []; }
+  modal(isNew ? 'كتاب جديد' : 'تعديل كتاب', (body) => {
+    const idIn = field(body, 'معرّف الكتاب (إنجليزي)', input('text', isNew ? '' : b.id, 'مثال: ar-g1'));
+    idIn.dir = 'ltr';
+    if (!isNew) idIn.disabled = true;
+    const name = field(body, 'اسم الكتاب', input('text', isNew ? '' : b.name));
+    const sub = field(body, 'الوصف', input('text', isNew ? '' : (b.sub || '')));
+    const icon = field(body, 'الأيقونة', input('text', isNew ? '' : (b.icon || '')));
+    const note = field(body, 'ملاحظة', input('text', isNew ? '' : (b.note || '')));
+    const pdf = field(body, 'رابط PDF الشرح (جوجل درايف)', input('text', isNew ? '' : (b.pdf_url || ''), 'https://drive.google.com/file/d/<ID>/view'));
+    pdf.dir = 'ltr';
+    const pdfState = el('div', 'hint', 'الصق لينك درايف بأي شكل، أو الـID لوحده — هنحوّله لصيغة العرض التلقائي.');
+    const pdfBox = el('div');
+    pdf.parentNode.after(pdfState);
+    pdfState.after(pdfBox);
+    const renderPdf = () => {
+      const id = driveFileId(pdf.value);
+      pdfBox.innerHTML = '';
+      if (!id) {
+        pdfState.textContent = 'مفيش ملف. الصق لينك درايف أو الـID.';
+        return;
+      }
+      const url = drivePreview(id);
+      pdfState.textContent = 'هيتخزن كده: ' + url;
+      const badge = el('div', 'hint', 'بحمّل المعاينة...');
+      const fr = el('iframe');
+      fr.src = url;
+      fr.style.width = '100%';
+      fr.style.height = '320px';
+      fr.style.border = '1px solid var(--line)';
+      fr.style.borderRadius = '11px';
+      fr.style.marginTop = '6px';
+      let done = false;
+      const probe = new Image();
+      probe.onload = () => { if (done) return; done = true; badge.textContent = 'الملف متاح ✓'; badge.style.color = 'var(--ok)'; };
+      probe.onerror = () => { if (done) return; done = true; badge.textContent = 'الملف مش مشارَك — من درايف: مشاركة ← أي حد عنده اللينك ← Viewer'; badge.style.color = 'var(--danger)'; };
+      probe.src = 'https://drive.google.com/thumbnail?id=' + id + '&sz=w200';
+      setTimeout(() => { if (!done) { done = true; badge.textContent = 'بص على الإطار تحت: لو فاضي أو بيطلب وصول → الملف مش مشارَك (درايف: مشاركة ← أي حد عنده اللينك ← Viewer).'; } }, 6000);
+      pdfBox.appendChild(badge);
+      pdfBox.appendChild(fr);
+    };
+    pdf.addEventListener('input', () => { clearTimeout(pdf._t); pdf._t = setTimeout(renderPdf, 500); });
+    renderPdf();
+    const sort = field(body, 'الترتيب', input('number', isNew ? 0 : b.sort));
+    const isRef = field(body, 'مرجع؟', select(['no', 'yes'], (!isNew && b.is_ref) ? 'yes' : 'no', { no: 'لأ', yes: 'أيوه' }));
+    const active = field(body, 'الحالة', select(['yes', 'no'], (isNew || b.active) ? 'yes' : 'no', { yes: 'مفعّل', no: 'مقفول' }));
+
+    body.appendChild(el('div', 'hint', 'الوثائق هي أدوات الكتاب. الأسئلة بتبقى جوّه الوثيقة، مش في الكتاب.'));
+    let picked = ((b && b.docs) ? b.docs.map(x => x.slug) : []).slice();
+    const chipBox = el('div', 'row'); chipBox.style.flexWrap = 'wrap'; chipBox.style.gap = '6px';
+    const addRow = el('div', 'row'); addRow.style.gap = '6px'; addRow.style.marginTop = '6px';
+    const sel = el('select');
+    sel.style.padding = '10px'; sel.style.border = '1px solid var(--line)'; sel.style.borderRadius = '11px';
+    const fillSel = () => {
+      sel.innerHTML = '';
+      const free = (allDocs || []).filter(d => picked.indexOf(d.slug) < 0);
+      if (!free.length) { const o = el('option', null, 'كل الوثائق مربوطة'); o.value = ''; sel.appendChild(o); return; }
+      free.forEach(d => { const o = el('option', null, d.title + ' — ' + d.slug); o.value = d.slug; sel.appendChild(o); });
+    };
+    const draw = () => {
+      chipBox.innerHTML = '';
+      if (!picked.length) chipBox.appendChild(el('div', 'muted', 'مفيش وثائق مربوطة بالكتاب ده لسه.'));
+      picked.forEach((sl) => {
+        const d = (allDocs || []).find(x => x.slug === sl);
+        const chip = el('span', 'pill ok', (d ? d.title : sl) + ' ✕');
+        chip.style.cursor = 'pointer';
+        chip.title = 'اضغط للفصل';
+        chip.onclick = () => { picked = picked.filter(x => x !== sl); draw(); };
+        chipBox.appendChild(chip);
+      });
+      fillSel();
+    };
+    body.appendChild(chipBox);
+    addRow.appendChild(sel);
+    addRow.appendChild(btn('أضف وثيقة', 'sec', () => {
+      const v = sel.value;
+      if (!v) return;
+      if (picked.indexOf(v) < 0) picked.push(v);
+      draw();
+    }));
+    body.appendChild(addRow);
+    draw();
+
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    const save = btn('حفظ', '', async () => {
+      showErr(err, '');
+      save.disabled = true;
+      try {
+        await rpc('admin_curriculum_book_save', {
+          p_id: (idIn.value || '').trim(),
+          p_tab: tab.id,
+          p_name: (name.value || '').trim(),
+          p_sub: (sub.value || '').trim() || null,
+          p_icon: (icon.value || '').trim() || null,
+          p_note: (note.value || '').trim() || null,
+          p_is_ref: isRef.value === 'yes',
+          p_sort: Number(sort.value || 0),
+          p_active: active.value === 'yes',
+          p_docs: picked,
+          p_pdf_url: drivePreview(driveFileId(pdf.value)) || null
+        });
+        closeModal();
+        toast('اتحفظ');
+        await go('books');
+      } catch (e) {
+        showErr(err, errText(e));
+        save.disabled = false;
+      }
+    });
+    body.appendChild(save);
+  });
+}
+
+SCREENS.teachers = async (host) => {
+  const rows = await rpc('admin_teachers_list');
+  const schools = await rpc('admin_schools_list');
+  host.innerHTML = '';
+
+  const head = el('div', 'row');
+  head.appendChild(btn('معلم جديد', '', () => teacherForm(schools)));
+  head.appendChild(btn('تحديث', 'sec', () => go('teachers')));
+  const c = card('المعلمون', head);
+  const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
+  table(box, [
+    { label: 'الكود', cls: 'mono', render: r => r.uid || '—' },
+    { label: 'الاسم', render: r => r.full_name || '—' },
+    { label: 'المدرسة', render: r => r.school_name || '—' },
+    { label: 'الحالة', render: r => r.disabled ? pill('معطّل', 'bad') : pill('مفعّل', 'ok') },
+    { label: 'أوامر', cls: 'acts', render: r => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('متأكد إنك عايز تحذف المعلم «' + (r.full_name || r.uid || '') + '»؟ الحذف ده تعطيل، مش مسح نهائي.')) return;
+          try { await rpc('admin_soft_delete', { p_kind: 'teacher', p_id: r.user_id }); toast('اتحذف'); await go('teachers'); }
+          catch (e) { showErr($('err-app'), errText(e)); }
+        }));
+        w.appendChild(btn('جدّد الـUID', 'sec', async () => {
+          if (!confirm('تجديد كود ' + (r.uid || '') + '؟ الكود القديم هيبقى مش شغال.')) return;
+          try {
+            const res = await apiCall('/admin/teacher-rotate', { user_id: r.user_id });
+            modal('كود جديد', (b) => {
+              b.appendChild(el('p', 'sub', 'سلّم الكود الجديد للمعلم — القديم بطّل. '));
+              b.appendChild(el('div', 'bigcode', res.uid));
+            });
+            await go('teachers');
+          } catch (e) { showErr($('err-app'), errText(e)); }
+        }));
+        return w;
+      } }
+  ], rows, 'مفيش معلمين.');
+  host.appendChild(c);
+
+  const addRow = el('div', 'row');
+  const nameIn = input('text', '', 'اسم المدرسة');
+  addRow.appendChild(nameIn);
+  addRow.appendChild(btn('إضافة', '', async () => {
+    const n = (nameIn.value || '').trim();
+    if (!n) return;
+    try { await rpc('admin_school_save', { p_id: null, p_name: n, p_archived: false }); toast('اتضافت'); await go('teachers'); }
+    catch (e) { showErr($('err-app'), errText(e)); }
+  }));
+  const c2 = card('المدارس', addRow);
+  const box2 = el('div'); box2.style.marginTop = '6px'; c2.appendChild(box2);
+  table(box2, [
+    { label: 'المدرسة', render: s => s.name },
+    { label: 'الحالة', render: s => s.archived ? pill('مؤرشفة', 'warn') : pill('شغالة', 'ok') },
+    { label: '', cls: 'acts', render: s => {
+        const w = el('div', 'acts');
+        w.appendChild(btn(s.archived ? 'ترجيع' : 'أرشفة', 'sec', async () => {
+          try { await rpc('admin_school_save', { p_id: s.id, p_name: null, p_archived: !s.archived }); await go('teachers'); }
+          catch (e) { showErr($('err-app'), errText(e)); }
+        }));
+        return w;
+      } }
+  ], schools, 'مفيش مدارس لسه.');
+  host.appendChild(c2);
+};
+
+function teacherForm(schools) {
+  modal('معلم جديد', (body) => {
+    const name = field(body, 'اسم المعلم', input('text'));
+    const schoolSel = el('select');
+    schoolSel.style.padding = '10px';
+    schoolSel.style.border = '1px solid var(--line)';
+    schoolSel.style.borderRadius = '11px';
+    const none = el('option', null, 'بدون مدرسة'); none.value = ''; schoolSel.appendChild(none);
+    (schools || []).forEach(s => { const o = el('option', null, s.name); o.value = s.id; schoolSel.appendChild(o); });
+    field(body, 'المدرسة', schoolSel);
+    const uidIn = field(body, 'كود المعلم (اختياري — فاضي = يتولد)', input('text', '', 'TCH-XXXXX'));
+    uidIn.dir = 'ltr';
+    const passIn = field(body, 'كلمة السر (اختياري — فاضي = تتولد)', input('text'));
+    passIn.dir = 'ltr';
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    const save = btn('إضافة المعلم', '', async () => {
+      showErr(err, '');
+      const n = (name.value || '').trim();
+      if (!n) { showErr(err, 'اكتب اسم المعلم.'); return; }
+      save.disabled = true; save.textContent = 'بنضيف...';
+      try {
+        const res = await apiCall('/admin/teacher-create', {
+          full_name: n,
+          school_id: schoolSel.value || null,
+          uid: (uidIn.value || '').trim().toUpperCase() || null,
+          password: (passIn.value || '').trim() || null
+        });
+        closeModal();
+        modal('تمت إضافة المعلم', (b) => {
+          b.appendChild(el('p', 'sub', 'سلّم البيانات للمعلم — كلمة السر مش هتتعرض تاني.'));
+          b.appendChild(el('div', 'mono', 'الكود: ' + res.uid));
+          b.appendChild(el('div', 'mono', 'كلمة السر: ' + res.password));
+        });
+        await go('teachers');
+      } catch (e) {
+        showErr(err, errText(e));
+        save.disabled = false; save.textContent = 'إضافة المعلم';
+      }
+    });
+    body.appendChild(save);
+  });
+}
+
+SCREENS.monsters = async (host) => {
+  const rows = await rpc('admin_monsters_list');
+  host.innerHTML = '';
+  const head = el('div', 'row');
+  head.appendChild(btn('وحش جديد', '', () => monsterForm(null)));
+  head.appendChild(btn('تحديث', 'sec', () => go('monsters')));
+  const c = card('الوحوش', head);
+  const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
+  table(box, [
+    { label: 'الاسم', render: m => m.name },
+    { label: 'المستوى', render: m => String(num(m.level)) },
+    { label: 'الصفة (داخلية)', render: m => pill(m.attribute || '—') },
+    { label: 'القوة', render: m => String(num(m.power)) },
+    { label: 'الحالة', render: m => m.enabled ? pill('مفعّل', 'ok') : pill('مقفول', 'bad') },
+    { label: '', cls: 'acts', render: m => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('تعديل', 'sec', () => monsterForm(m)));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('متأكد إنك عايز تحذف الوحش «' + m.name + '»؟ الحذف ده تعطيل، مش مسح نهائي.')) return;
+          try { await rpc('admin_soft_delete', { p_kind: 'monster', p_id: m.id }); toast('اتحذف'); await go('monsters'); }
+          catch (e) { showErr($('err-app'), errText(e)); }
+        }));
+        return w;
+      } }
+  ], rows, 'مفيش وحوش.');
+  host.appendChild(c);
+};
+
+function monsterForm(m) {
+  modal(m ? 'تعديل وحش' : 'وحش جديد', (body) => {
+    const slug = field(body, 'slug (إنجليزي)', input('text', m ? m.slug : ''));
+    slug.dir = 'ltr';
+    const level = field(body, 'المستوى', input('number', m ? m.level : 1));
+    const enabled = field(body, 'الحالة', select(['true', 'false'], m && m.enabled === false ? 'false' : 'true', { true: 'مفعّل', false: 'مقفول' }));
+    const power = field(body, 'القوة', input('number', m ? m.power : 1));
+    const attr = field(body, 'الصفة (داخلية — متظهرش للطالب)', input('text', m ? (m.attribute || '') : ''));
+    const mode = field(body, 'الوضع (اختياري)', input('text', m ? (m.mode || '') : ''));
+    const gold = field(body, 'الذهب (اختياري)', input('number', m && m.gold != null ? m.gold : ''));
+    const notes = field(body, 'ملاحظات (اختياري)', textarea(m ? (m.notes || '') : '', 2));
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    const save = btn('حفظ', '', async () => {
+      showErr(err, '');
+      const s = (slug.value || '').trim();
+      if (!s) { showErr(err, 'اكتب الـslug (إنجليزي).'); return; }
+      save.disabled = true;
+      try {
+        await rpc('admin_monster_save', {
+          p_id: m ? m.id : null,
+          p_slug: s,
+          p_level: Number(level.value || 1),
+          p_enabled: enabled.value === 'true',
+          p_power: Number(power.value || 1),
+          p_attribute: (attr.value || '').trim() || null,
+          p_mode: (mode.value || '').trim() || null,
+          p_gold: gold.value === '' ? null : Number(gold.value),
+          p_notes: (notes.value || '').trim() || null
+        });
+        closeModal();
+        toast('اتحفظ');
+        await go('monsters');
+      } catch (e) {
+        showErr(err, errText(e));
+        save.disabled = false;
+      }
+    });
+    body.appendChild(save);
+  });
+}
+
+SCREENS.schools = async (host) => {
+  const schools = await rpc('admin_schools_list');
+  host.innerHTML = '';
+  const addRow = el('div', 'row');
+  const nameIn = input('text', '', 'اسم المدرسة');
+  addRow.appendChild(nameIn);
+  addRow.appendChild(btn('إضافة', '', async () => {
+    const n = (nameIn.value || '').trim();
+    if (!n) return;
+    try { await rpc('admin_school_save', { p_id: null, p_name: n, p_archived: false }); toast('اتضافت'); await go('schools'); }
+    catch (e) { showErr($('err-app'), errText(e)); }
+  }));
+  const c = card('المدارس', addRow);
+  const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
+  table(box, [
+    { label: 'المدرسة', render: s => s.name },
+    { label: 'الحالة', render: s => s.archived ? pill('مؤرشفة', 'warn') : pill('شغالة', 'ok') },
+    { label: 'أوامر', cls: 'acts', render: s => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('تعديل الاسم', 'sec', () => schoolForm(s)));
+        w.appendChild(btn(s.archived ? 'ترجيع' : 'أرشفة', 'sec', async () => {
+          try { await rpc('admin_school_save', { p_id: s.id, p_name: null, p_archived: !s.archived }); await go('schools'); }
+          catch (e) { showErr($('err-app'), errText(e)); }
+        }));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('متأكد إنك عايز تحذف مدرسة «' + s.name + '»؟ الحذف ده أرشفة، مش مسح نهائي.')) return;
+          try { await rpc('admin_soft_delete', { p_kind: 'school', p_id: s.id }); toast('اتحذفت'); await go('schools'); }
+          catch (e) { showErr($('err-app'), errText(e)); }
+        }));
+        return w;
+      } }
+  ], schools, 'مفيش مدارس لسه.');
+  host.appendChild(c);
+};
+
+function schoolForm(s) {
+  modal('تعديل اسم المدرسة', (body) => {
+    const n = field(body, 'اسم المدرسة', input('text', s.name || ''));
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    const save = btn('حفظ', '', async () => {
+      const v = (n.value || '').trim();
+      if (!v) { showErr(err, 'اكتب اسم المدرسة.'); return; }
+      save.disabled = true;
+      try {
+        await rpc('admin_school_save', { p_id: s.id, p_name: v, p_archived: !!s.archived });
+        closeModal(); toast('اتحفظ'); await go('schools');
+      } catch (e) { showErr(err, errText(e)); save.disabled = false; }
+    });
+    body.appendChild(save);
+  });
+}
+
+SCREENS.stats = async (host) => {
+  const s = await rpc('admin_stats');
+  host.innerHTML = '';
+  const grid = el('div', 'stat-grid');
+  [['محاولات', s.attempts], ['متوسط الدقة', s.accuracy == null ? '—' : s.accuracy + '%'],
+   ['طلبة نشطين (٧ أيام)', s.active_7d], ['فصول', s.classes], ['وثائق', s.docs], ['أسئلة', s.questions]]
+    .forEach(([k, v]) => grid.appendChild(statBox(k, v)));
+  host.appendChild(grid);
+};
+
+/* ============================== شاشات المعلم ============================== */
+function planLimitText(p) {
+  if (!p || p.max_students == null) return 'من غير حد';
+  return 'لحد ' + p.max_students + ' طالب';
+}
+
+async function studentsCard(host) {
+  const my = await rpc('teacher_my_plan');
+  const c = card('طلابي');
+  const used = num(my && my.students);
+  const box = el('div', 'planbox');
+  box.appendChild(el('div', 'planname', 'عندك ' + used + ' طالب'));
+  c.appendChild(box);
+  host.appendChild(c);
+  return my;
+}
+SCREENS['t-home'] = async (host) => {
+  host.innerHTML = '';
+  const my = await studentsCard(host);
+  const cls = await rpc('list_classes');
+  const grid = el('div', 'stat-grid');
+  grid.appendChild(statBox('فصولي', (cls || []).length));
+  grid.appendChild(statBox('طلابي', num(my && my.students)));
+  grid.appendChild(statBox('مستويات متقنة', '—'));
+  host.appendChild(grid);
+};
+
+SCREENS['t-classes'] = async (host) => {
+  const rows = await rpc('list_classes');
+  try { S.me = await rpc('teacher_me'); } catch (e) { S.me = null; }
+  let plan = null;
+  try { plan = await rpc('teacher_my_plan'); } catch (e) { plan = null; }
+  const classLimit = (plan && plan.plan && typeof plan.plan.max_classes === 'number') ? plan.plan.max_classes : null;
+  const atLimit = classLimit !== null && (rows || []).length >= classLimit;
+  const codeMap = {};
+  await Promise.all((rows || []).map(async (r) => {
+    try { codeMap[r.class_id] = await rpc('teacher_class_codes', { p_class_id: r.class_id }); }
+    catch (e) { codeMap[r.class_id] = []; }
+  }));
+  const stats = (id) => {
+    const cs = codeMap[id] || [];
+    const used = cs.filter(x => x.used).length;
+    return { total: cs.length, used: used, free: cs.length - used };
+  };
+  host.innerHTML = '';
+  const add = btn('فصل جديد', '', async () => {
+    if (atLimit) return;
+    modal('فصل جديد', (body) => {
+      const f = el('div', 'field');
+      f.appendChild(el('label', null, 'اسم الفصل'));
+      const i = el('input'); i.type = 'text'; i.placeholder = 'مثال: ٢/٣ علوم'; f.appendChild(i);
+      body.appendChild(f);
+      const go2 = btn('إنشاء', '', async () => {
+        try {
+          const res = await rpc('create_class', { p_name: (i.value || '').trim() });
+          let made = 0;
+          try {
+            const g = await rpc('teacher_generate_codes', { p_class_id: res.class_id, p_count: 30 });
+            made = (g && g.count) || 0;
+          } catch (e) { made = 0; }
+          closeModal();
+          toast('اتعمل الفصل · الكود ' + (res && res.code ? res.code : '') + (made ? ' · اتولّد ' + made + ' كود طالب' : ''));
+          await go('t-classes');
+        } catch (e) { showErr($('err-app'), errText(e)); }
+      });
+      body.appendChild(go2);
+    });
+  });
+  const tot = (rows || []).reduce((a, r) => {
+    const st = stats(r.class_id); a.total += st.total; a.used += st.used; a.free += st.free; return a;
+  }, { total: 0, used: 0, free: 0 });
+  const sumRow = el('div', 'stat-grid');
+  [['إجمالي الأكواد', tot.total], ['مستخدم', tot.used], ['متاح', tot.free]]
+    .forEach(([k, v]) => sumRow.appendChild(statBox(k, v)));
+  const headRow = el('div', 'row');
+  headRow.appendChild(add);
+  if (atLimit) {
+    add.disabled = true;
+    headRow.appendChild(el('span', 'sub', 'وصلت للحد الأقصى لعدد الفصول (' + classLimit + ' فصل) — كلّم الإدارة لو محتاج فصول أكتر.'));
+  }
+  const c = card('فصولي', headRow);
+  c.appendChild(sumRow);
+  const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
+  table(box, [
+    { label: 'الكود', cls: 'mono', render: r => r.code },
+    { label: 'الفصل', render: r => r.name },
+    { label: 'مستخدم', render: r => String(stats(r.class_id).used) },
+    { label: 'متاح', render: r => String(stats(r.class_id).free) },
+    { label: 'آخر نشاط', render: r => fmtDate(r.last_seen) },
+    { label: '', render: r => btn('افتح الفصل', 'sec', () => { S.cache.class = r.class_id; go('t-classes'); }) }
+  ], rows, 'مفيش فصول لسه — اعمل أول فصل.');
+  host.appendChild(c);
+
+  for (const r of (rows || [])) {
+    const codes = codeMap[r.class_id] || [];
+    const head = el('div', 'row');
+    head.appendChild(btn('نسخ الأكواد', 'sec', () => copyCodes(codes)));
+    head.appendChild(btn('طباعة كروت', 'sec', () => printCards({
+      className: r.name, classCode: r.code,
+      teacherName: (S.who && S.who.teacher_name) || '',
+      schoolName: (S.me && S.me.school) || '',
+      codes: codes
+    })));
+    const cc = card('أكواد «' + r.name + '» · كود الفصل ' + r.code + ' · ' + codes.length + ' كود', head);
+    const bb = el('div'); bb.style.marginTop = '6px'; cc.appendChild(bb);
+    if (!codes.length) cc.appendChild(el('p', 'sub', 'مفيش أكواد في الفصل ده لسه — الأكواد بتتولّد تلقائيًا مع إنشاء الفصل.'));
+    table(bb, [
+      { label: 'الكود', cls: 'mono', render: x => x.code },
+      { label: 'الاسم', render: x => x.student_name || '—' },
+      { label: 'الحالة', render: x => x.used ? pill('مستخدم', 'ok') : pill('متاح') },
+      { label: 'آخر دخول', render: x => x.last_seen ? fmtDate(x.last_seen) : '—' },
+      { label: 'QR', render: x => qrNode(x.code, 72) || '—' },
+      { label: 'الجهاز', render: x => x.device_bound ? pill('مربوط', 'ok') : pill('مش مربوط') },
+      { label: '', cls: 'acts', render: x => {
+          const w = el('div', 'row'); w.style.gap = '6px';
+          w.appendChild(btn('بيانات', 'sec', () => renameStudent(x, r)));
+          w.appendChild(btn('حرّر الجهاز', 'sec', () => releaseDevice(x, r)));
+          return w;
+        } }
+    ], codes, 'مفيش أكواد لسه — الأكواد بتتولّد تلقائيًا مع إنشاء الفصل.');
+    host.appendChild(cc);
+
+    const rep = await rpc('class_report', { p_class_id: r.class_id });
+    const sh = el('div', 'row');
+    sh.appendChild(btn('إضافة طالب', '', () => addStudentModal(r.class_id)));
+    const sc = card('طلاب «' + r.name + '» · ' + ((rep || []).length) + ' طالب', sh);
+    const sbox = el('div'); sbox.style.marginTop = '6px'; sc.appendChild(sbox);
+    table(sbox, STUDENT_COLS, rep || [], 'مفيش طلبة في الفصل ده — زوّد طالب أو اقرأ الكود للطلبة.');
+    host.appendChild(sc);
+  }
+};
+
+const STUDENT_COLS = [
+  { label: 'الطالب', render: r => r.display_name },
+  { label: 'محاولات', render: r => String(num(r.attempts)) },
+  { label: 'دقة', render: r => (r.accuracy == null ? '—' : r.accuracy + '%') },
+  { label: 'وثائق بدأها', render: r => String(num(r.docs_started)) },
+  { label: 'أتقن', render: r => String(num(r.docs_stamped)) },
+  { label: 'إتقان %', render: r => (r.mastery_pct == null ? '—' : r.mastery_pct + '%') },
+  { label: 'آخر ظهور', render: r => fmtDate(r.last_seen) }
+];
+
+function addStudentModal(classId) {
+  if (!classId) return;
+  modal('إضافة طالب', (body) => {
+    const f1 = el('div', 'field'); f1.appendChild(el('label', null, 'اسم الطالب'));
+    const n = el('input'); n.type = 'text'; f1.appendChild(n); body.appendChild(f1);
+    const f2 = el('div', 'field'); f2.appendChild(el('label', null, 'رقم موبايل ولي الأمر (اختياري — للاسترجاع)'));
+    const p = el('input'); p.type = 'tel'; p.dir = 'ltr'; f2.appendChild(p); body.appendChild(f2);
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    const b = btn('إضافة', '', async () => {
+      showErr(err, '');
+      if ((n.value || '').trim().length < 2) { showErr(err, 'اكتب اسم الطالب.'); return; }
+      b.disabled = true;
+      try {
+        const res = await rpc('teacher_create_student', { p_class_id: classId, p_name: (n.value || '').trim(), p_phone: (p.value || '').trim() || null });
+        closeModal();
+        modal('كود الطالب', (bb) => {
+          bb.appendChild(el('p', 'sub', 'اقرأ الكود للطالب دلوقتي — مش هيتعرض تاني.'));
+          bb.appendChild(el('div', 'bigcode', res.code));
+        });
+        await go('t-classes');
+      } catch (e) { showErr(err, errText(e)); b.disabled = false; }
+    });
+    body.appendChild(b);
+  });
+}
+
+function copyCodes(codes) {
+  const txt = (codes || []).map(x => x.code).join('\n');
+  const done = () => toast('اتنسخ ' + (codes || []).length + ' كود');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done).catch(() => fallbackCopy(txt, done));
+  } else { fallbackCopy(txt, done); }
+}
+function fallbackCopy(txt, done) {
+  const ta = el('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (e) { showErr($('err-app'), 'مش قادر أنسخ — انسخ من الجدول.'); }
+  document.body.removeChild(ta);
+}
+function renameStudent(x, r) {
+  modal('بيانات الطالب · ' + x.code, (body) => {
+    body.appendChild(el('p', 'sub', 'كود الطالب في فصل «' + r.name + '». الاسم بيظهر للمعلم في التقارير.'));
+    const f = el('div', 'field'); f.appendChild(el('label', null, 'اسم الطالب'));
+    const i = el('input'); i.type = 'text'; i.value = x.student_name || ''; f.appendChild(i);
+    body.appendChild(f);
+    const f2 = el('div', 'field'); f2.appendChild(el('label', null, 'رقم موبايل ولي الأمر'));
+    const ph = el('input'); ph.type = 'tel'; ph.inputMode = 'numeric';
+    ph.placeholder = '01xxxxxxxxx';
+    ph.value = x.phone || '';
+    f2.appendChild(ph);
+    f2.appendChild(el('p', 'sub', 'لو الطالب غيّر الموبايل، بيكتب الرقم ده في اللعبة عشان ينقل الكود على جهازه الجديد.'));
+    body.appendChild(f2);
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    body.appendChild(btn('حفظ', '', async (ev) => {
+      const b = ev.target; showErr(err, '');
+      const v = (i.value || '').trim();
+      const p = (ph.value || '').replace(/[^0-9+]/g, '');
+      if (v.length < 2) { showErr(err, 'اكتب الاسم (حرفين على الأقل).'); return; }
+      if (p && p.replace(/[^0-9]/g, '').length < 10) { showErr(err, 'رقم الموبايل لازم يكون ١٠ أرقام على الأقل.'); return; }
+      b.disabled = true;
+      try {
+        await rpc('teacher_set_student_name', { p_student_id: x.student_id, p_name: v });
+        if (x.phone || p) await rpc('teacher_set_guardian_phone', { p_student_id: x.student_id, p_phone: p });
+        closeModal(); toast('اتحفظت البيانات'); await go('t-classes');
+      } catch (e) { showErr(err, errText(e)); b.disabled = false; }
+    }));
+  });
+}
+
+SCREENS['t-curriculum'] = async (host) => {
+  const first = await rpc('teacher_curriculum', S.tClass ? { p_class_id: S.tClass } : {});
+  host.innerHTML = '';
+  if (!first || !first.class_id) {
+    const c0 = card('المنهج');
+    c0.appendChild(el('div', 'muted', 'لسه مفيش فصل على حسابك. اعمل فصل من «فصولي» الأول.'));
+    host.appendChild(c0);
+    return;
+  }
+  S.tClass = first.class_id;
+  const classes = (first.classes && first.classes.length) ? first.classes : [{ id: first.class_id, name: first.class_name || '' }];
+  const per = [];
+  for (const c of classes) {
+    const d = (c.id === first.class_id) ? first : await rpc('teacher_curriculum', { p_class_id: c.id });
+    per.push({ id: c.id, name: c.name || (d && d.class_name) || '', data: d || {} });
+  }
+
+  const lvl = {};
+  per.forEach(p => {
+    ((p.data.tabs) || []).forEach(tt => (tt.books || []).forEach(bb => (bb.docs || []).forEach(dd => {
+      if (!lvl[dd.slug]) lvl[dd.slug] = {};
+      lvl[dd.slug][p.id] = dd.level;
+    })));
+  });
+
+  const head = el('div', 'row');
+  head.style.justifyContent = 'space-between';
+  head.style.marginBottom = '8px';
+  head.appendChild(el('b', null, 'المنهج كامل · ' + per.length + ' فصل'));
+  host.appendChild(head);
+  host.appendChild(el('div', 'hint', 'المنهج كله بكل تبويباته وكتبه، وجنب كل وثيقة عمود لكل فصل من فصولك. غيّر مستوى الوثيقة لفصل معيّن من خانته واضغط حفظ — التغيير بيخص الفصل ده بس.'));
+
+  const tabs = first.tabs || [];
+  if (!tabs.length) { host.appendChild(el('div', 'muted', 'مفيش منهج منشور لسه.')); return; }
+  tabs.forEach(t => {
+    const c = card(t.name + (t.sub ? ' — ' + t.sub : ''));
+    const books = t.books || [];
+    if (!books.length) c.appendChild(el('div', 'muted', 'مفيش كتب في التبويب ده.'));
+    books.forEach(b => {
+      const bh = el('div', 'row');
+      bh.style.justifyContent = 'space-between';
+      bh.style.margin = '10px 0 6px';
+      bh.appendChild(el('b', null, b.name));
+      bh.appendChild(b.pdf_url ? pill('PDF متاح', 'ok') : pill('مفيش PDF', 'warn'));
+      c.appendChild(bh);
+      const box = el('div'); c.appendChild(box);
+      const docs = b.docs || [];
+      if (!docs.length) { box.appendChild(el('div', 'muted', 'الكتاب ده مفيش فيه وثائق منشورة.')); return; }
+      const cols = [
+        { label: 'الوثيقة', render: d => d.title || d.slug },
+        { label: 'أسئلة', render: d => String(d.questions || 0) },
+        { label: 'مستوى المنهج', render: d => String(d.base_level) }
+      ];
+      per.forEach(p => {
+        cols.push({ label: p.name, render: d => {
+          const cur = (lvl[d.slug] || {})[p.id];
+          const inp = input('number', cur);
+          inp.min = '1'; inp.max = '10'; inp.step = '1'; inp.style.width = '70px';
+          const sv = btn('حفظ', 'sec', async () => {
+            const v = Number(inp.value);
+            if (!v || v < 1 || v > 10) { toast('المستوى من ١ لـ ١٠', true); return; }
+            sv.disabled = true;
+            try {
+              await rpc('class_doc_level_set', { p_doc_id: d.slug, p_level: v, p_class_id: p.id });
+              if (!lvl[d.slug]) lvl[d.slug] = {};
+              lvl[d.slug][p.id] = v;
+              toast('اتحفظ لـ' + p.name);
+            } catch (e) { toast(errText(e), true); }
+            sv.disabled = false;
+          });
+          const w = el('div', 'row');
+          w.style.gap = '6px';
+          w.appendChild(inp); w.appendChild(sv);
+          return w;
+        } });
+      });
+      table(box, cols, docs, 'مفيش وثائق.');
+    });
+    host.appendChild(c);
+  });
+};
+
+SCREENS.farm = async (host) => {
+  const [over, def] = await Promise.all([gameOverrides(), gameDefaults()]);
+  const farm = Object.assign({}, (def && def.farm) || {}, over.farm || {});
+  const crops = Array.isArray(farm.crops) ? farm.crops.slice() : [];
+  const fqRows = fqFromGroups(farm.questions);
+  const missions = Array.isArray(over.missions) ? over.missions.slice()
+    : (Array.isArray(def && def.missions) ? def.missions.slice() : []);
+  const editedFarm = !!(over.farm), editedMis = !!over.missions;
+
+  host.innerHTML = '';
+
+  const head1 = el('div', 'row');
+  head1.appendChild(btn('محصول جديد', '', () => cropForm(null, crops, farm)));
+  if (editedFarm) head1.appendChild(btn('رجّع الأصل', 'sec', async () => {
+    if (!confirm('هيتمسح تعديل الأرض كله وترجع للنسخة الأصلية. متأكد؟')) return;
+    await rpc('admin_game_config_delete', { p_key: 'farm' }); toast('رجع الأصل'); await go('farm');
+  }));
+  const c1 = card('المحاصيل' + (editedFarm ? ' (معدّلة)' : ''), head1);
+  const b1 = el('div'); b1.style.marginTop = '6px'; c1.appendChild(b1);
+  table(b1, [
+    { label: 'الاسم', render: x => x.name },
+    { label: 'الموسم', render: x => x.season || '—' },
+    { label: 'الشهور', render: x => monthsText(x.months) || '—' },
+    { label: 'ساعات النمو', render: x => String(num(x.growH)) },
+    { label: 'ساعات الري', render: x => String(num(x.waterH)) },
+    { label: 'أكل', render: x => String(num(x.food)) },
+    { label: 'ذهب', render: x => String(num(x.gold)) },
+    { label: 'تكلفة البذور', render: x => String(num(x.seedCost)) },
+    { label: 'المسافات', render: x => x.spacing || '—' },
+    { label: '', cls: 'acts', render: x => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('تعديل', 'sec', () => cropForm(x, crops, farm)));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('حذف ' + (x.name || x.id) + '؟')) return;
+          await saveSection('farm', Object.assign({}, farm, { crops: crops.filter(y => y !== x) }));
+        }));
+        return w;
+      } }
+  ], crops, 'مفيش محاصيل — دوس «محصول جديد».');
+  host.appendChild(c1);
+
+  const head2 = el('div', 'row');
+  head2.appendChild(btn('سؤال جديد', '', () => fqForm(null, fqRows, farm)));
+  const c2 = card('أسئلة الأرض', head2);
+  const b2 = el('div'); b2.style.marginTop = '6px'; c2.appendChild(b2);
+  table(b2, [
+    { label: 'المجموعة', render: x => x.__g },
+    { label: 'السؤال', render: x => x.q },
+    { label: 'الاختيارات', render: x => (Array.isArray(x.a) ? x.a.join(' / ') : '') },
+    { label: 'الصح', render: x => (Array.isArray(x.a) && x.a[num(x.c)] != null ? x.a[num(x.c)] : '—') },
+    { label: 'ليه', render: x => x.why || '—' },
+    { label: '', cls: 'acts', render: x => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('تعديل', 'sec', () => fqForm(x, fqRows, farm)));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('حذف السؤال؟')) return;
+          await saveSection('farm', Object.assign({}, farm, { questions: fqToGroups(fqRows.filter(y => y !== x)) }));
+        }));
+        return w;
+      } }
+  ], fqRows, 'مفيش أسئلة — دوس «سؤال جديد».');
+  host.appendChild(c2);
+
+  const head3 = el('div', 'row');
+  head3.appendChild(btn('مهمة جديدة', '', () => missionForm(null, missions)));
+  if (editedMis) head3.appendChild(btn('رجّع الأصل', 'sec', async () => {
+    if (!confirm('هيتمسح تعديل المهام وترجع النسخة الأصلية. متأكد؟')) return;
+    await rpc('admin_game_config_delete', { p_key: 'missions' }); toast('رجع الأصل'); await go('farm');
+  }));
+  const c3 = card('المهام' + (editedMis ? ' (معدّلة)' : ''), head3);
+  const b3 = el('div'); b3.style.marginTop = '6px'; c3.appendChild(b3);
+  table(b3, [
+    { label: 'المهمة', render: x => x.t },
+    { label: 'النوع', render: x => x.kind || '—' },
+    { label: 'العدد', render: x => (x.n == null ? '—' : String(x.n)) },
+    { label: 'الوجهة', render: x => x.go || '—' },
+    { label: '', cls: 'acts', render: x => {
+        const w = el('div', 'acts');
+        w.appendChild(btn('تعديل', 'sec', () => missionForm(x, missions)));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('حذف المهمة؟')) return;
+          await saveSection('missions', missions.filter(y => y !== x));
+        }));
+        return w;
+      } }
+  ], missions, 'مفيش مهام.');
+  host.appendChild(c3);
+
+  const note = el('div', 'muted', editedFarm || editedMis
+    ? 'التعديلات محفوظة على السيرفر واللعبة بتقراها أول ما تفتح.'
+    : 'اللعبة شغالة دلوقتي على المحتوى المدمج — أي حفظ هنا يبقى تعديل فوقه.');
+  note.style.marginTop = '10px';
+  host.appendChild(note);
+};
+
+function cropForm(c, crops, farmBase) {
+  modal(c ? 'تعديل محصول' : 'محصول جديد', (body) => {
+    const id = field(body, 'المعرّف (إنجليزي)', input('text', c ? c.id : ''));
+    id.dir = 'ltr';
+    const name = field(body, 'الاسم', input('text', c ? c.name : ''));
+    const season = field(body, 'الموسم', input('text', c ? (c.season || '') : ''));
+    const months = field(body, 'الشهور (أرقام من ١ لـ١٢ مفصولة بفاصلة)', input('text', c ? monthsText(c.months) : ''));
+    months.dir = 'ltr';
+    const growH = field(body, 'ساعات النمو', input('number', c ? c.growH : 4));
+    const waterH = field(body, 'ساعات الري', input('number', c ? c.waterH : 2));
+    const food = field(body, 'قيمة الأكل', input('number', c ? c.food : 0));
+    const gold = field(body, 'الذهب', input('number', c ? c.gold : 0));
+    const seedCost = field(body, 'تكلفة البذور', input('number', c ? c.seedCost : 0));
+    const spacing = field(body, 'المسافات', input('text', c ? (c.spacing || '') : ''));
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    body.appendChild(btn('حفظ', '', async (ev) => {
+      const b = ev.target; showErr(err, '');
+      const i = (id.value || '').trim();
+      const n = (name.value || '').trim();
+      if (!i || !n) { showErr(err, 'المعرّف والاسم مطلوبين.'); return; }
+      b.disabled = true;
+      const item = {
+        id: i, name: n, season: (season.value || '').trim(),
+        months: monthsParse(months.value),
+        growH: Number(growH.value || 0), waterH: Number(waterH.value || 0),
+        food: Number(food.value || 0), gold: Number(gold.value || 0),
+        seedCost: Number(seedCost.value || 0), spacing: (spacing.value || '').trim()
+      };
+      const next = c ? crops.map(x => x === c ? item : x) : crops.concat([item]);
+      try { await saveSection('farm', Object.assign({}, farmBase, { crops: next })); }
+      catch (e) { showErr(err, errText(e)); b.disabled = false; }
+    }));
+  });
+}
+
+function fqFromGroups(g) {
+  const rows = [];
+  if (g && typeof g === 'object' && !Array.isArray(g)) {
+    Object.keys(g).forEach(k => {
+      (Array.isArray(g[k]) ? g[k] : []).forEach(it => rows.push(Object.assign({ __g: k }, it)));
+    });
+  }
+  return rows;
+}
+
+function fqToGroups(rows) {
+  const out = {};
+  rows.forEach(r => {
+    const g = r.__g || 'عام';
+    if (!out[g]) out[g] = [];
+    out[g].push({ q: r.q, a: r.a, c: r.c, why: r.why });
+  });
+  return out;
+}
+
+function fqForm(q, fqRows, farmBase) {
+  modal(q ? 'تعديل سؤال الأرض' : 'سؤال أرض جديد', (body) => {
+    const grp = field(body, 'المجموعة (إنجليزي — مثال: soil)', input('text', q ? q.__g : (fqRows[0] ? fqRows[0].__g : 'soil')));
+    grp.dir = 'ltr';
+    const qq = field(body, 'السؤال', textarea(q ? q.q : '', 2));
+    const opts = [0, 1, 2, 3].map(k => field(body, 'الاختيار ' + (k + 1), input('text', q && q.a ? (q.a[k] || '') : '')));
+    const correct = field(body, 'رقم الاختيار الصح (١ لـ٤)', input('number', q ? (num(q.c) + 1) : 1));
+    const why = field(body, 'ليه (الشرح)', textarea(q ? (q.why || '') : '', 2));
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    body.appendChild(btn('حفظ', '', async (ev) => {
+      const b = ev.target; showErr(err, '');
+      const text = (qq.value || '').trim();
+      const a = opts.map(o => (o.value || '').trim());
+      const g = (grp.value || '').trim();
+      if (!g) { showErr(err, 'اكتب اسم المجموعة (إنجليزي).'); return; }
+      if (!text || a.some(x => !x)) { showErr(err, 'السؤال والاختيارات الأربعة مطلوبين.'); return; }
+      const cIdx = Math.min(3, Math.max(0, Number(correct.value || 1) - 1));
+      b.disabled = true;
+      const item = { __g: g, q: text, a: a, c: cIdx, why: (why.value || '').trim() };
+      const next = q ? fqRows.map(x => x === q ? item : x) : fqRows.concat([item]);
+      try { await saveSection('farm', Object.assign({}, farmBase, { questions: fqToGroups(next) })); }
+      catch (e) { showErr(err, errText(e)); b.disabled = false; }
+    }));
+  });
+}
+
+function missionForm(m, missions) {
+  modal(m ? 'تعديل مهمة' : 'مهمة جديدة', (body) => {
+    const t = field(body, 'نص المهمة', textarea(m ? m.t : '', 2));
+    const kind = field(body, 'النوع (kind)', input('text', m ? (m.kind || '') : ''));
+    kind.dir = 'ltr';
+    const n = field(body, 'العدد المطلوب', input('number', m && m.n != null ? m.n : 1));
+    const go_ = field(body, 'الوجهة (go)', input('text', m ? (m.go || '') : ''));
+    go_.dir = 'ltr';
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    body.appendChild(btn('حفظ', '', async (ev) => {
+      const b = ev.target; showErr(err, '');
+      const text = (t.value || '').trim();
+      if (!text) { showErr(err, 'نص المهمة مطلوب.'); return; }
+      b.disabled = true;
+      const item = { t: text, kind: (kind.value || '').trim(), n: Number(n.value || 1), go: (go_.value || '').trim() };
+      const next = m ? missions.map(x => x === m ? item : x) : missions.concat([item]);
+      try { await saveSection('missions', next); }
+      catch (e) { showErr(err, errText(e)); b.disabled = false; }
+    }));
+  });
+}
+
+/* ============================== طباعة كروت الأكواد ============================== */
+function printCards(opts) {
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const gameUrl = (typeof CFG !== 'undefined' && CFG.gameUrl) ? CFG.gameUrl : '';
+  const cards = (opts.codes || []).map(c => {
+    const used = !!c.used;
+    return '<div class="card' + (used ? ' used' : '') + '">'
+      + '<div class="top"></div>'
+      + '<div class="body">'
+      + '<div class="qr">' + qrSvgTag(c.code, 2, 3) + '</div>'
+      + '<div class="code">' + esc(c.code) + '</div>'
+      + '<div class="cls">' + esc(opts.className) + ' · ' + esc(opts.classCode) + '</div>'
+      + (opts.schoolName ? '<div class="meta">' + esc(opts.schoolName) + '</div>' : '')
+      + (opts.teacherName ? '<div class="meta">' + esc(opts.teacherName) + '</div>' : '')
+      + '<div class="hint">افتح اللعبة واكتب الكود</div>'
+      + (used ? '<div class="stamp">مستخدم</div>' : '')
+      + '</div></div>';
+  }).join('');
+  const html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
+    + '<title>كروت أكواد ' + esc(opts.className) + '</title><style>'
+    + '@page{size:A4;margin:5mm}'
+    + '*{box-sizing:border-box}'
+    + 'html,body{background:#fff;color:#000;margin:0;padding:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif}'
+    + 'body{padding:3mm;position:relative}'
+    + '.bar{display:flex;gap:4mm;align-items:center;justify-content:space-between;padding:0 0 3mm;max-width:194mm;margin:0 auto}'
+    + '.bar label{font-size:3.2mm;color:#3b4450}'
+    + '.bar button{font:inherit;font-size:3.5mm;padding:2mm 4mm;border:0.3mm solid #0f766e;color:#0f766e;background:#fff;border-radius:1.5mm;cursor:pointer}'
+    + '.phead{display:flex;align-items:flex-end;justify-content:space-between;gap:4mm;padding:0 0 2mm;max-width:194mm;margin:0 auto}'
+    + '.brand{font-size:5.4mm;font-weight:800;color:#0f766e;white-space:nowrap}'
+    + '.brand .mk{color:#c9a227;font-size:4.6mm}'
+    + '.phead .side{font-size:3.2mm;text-align:left;line-height:1.35;color:#16202b}'
+    + '.phead .side b{font-size:3.7mm;color:#0f766e}'
+    + '.url{font-size:2.1mm;direction:ltr;unicode-bidi:embed;color:#3b4450}'
+    + '.rule{height:1mm;background:#0f766e;border-bottom:0.5mm solid #c9a227;max-width:194mm;margin:0 auto 4mm}'
+    + '.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:3mm;width:194mm;max-width:194mm;margin:0 auto}'
+    + '.card{background:#fff;border:0.3mm dashed #c9a227;border-radius:2.5mm;height:49mm;overflow:hidden;display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid}'
+    + '.card .top{height:2mm;background:#0f766e;border-bottom:0.6mm solid #c9a227;flex:0 0 auto}'
+    + '.card .body{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:0.7mm;padding:1.5mm 1mm;text-align:center}'
+    + '.card .qr{width:15mm;height:15mm;flex:0 0 auto}'
+    + '.card .qr svg{width:100%;height:100%;display:block}'
+    + '.card .code{font-size:4.6mm;font-weight:800;direction:ltr;line-height:1.1;white-space:nowrap;color:#000}'
+    + '.card .cls{font-size:2.4mm;font-weight:700;color:#0f766e}'
+    + '.card .meta{font-size:2.2mm;line-height:1.25;color:#3b4450}'
+    + '.card .hint{font-size:1.9mm;line-height:1.25;color:#667085}'
+    + '.card .stamp{font-size:2.4mm;font-weight:700;color:#b42318}'
+    + '.card.used{display:none}'
+    + 'body.show-used .card.used{display:flex}'
+    + '.marks{display:none}'
+    + '.marks i{position:absolute;width:4mm;height:4mm}'
+    + '.marks i:nth-child(1){top:0;right:0;border-top:0.25mm solid #000;border-right:0.25mm solid #000}'
+    + '.marks i:nth-child(2){top:0;left:0;border-top:0.25mm solid #000;border-left:0.25mm solid #000}'
+    + '.marks i:nth-child(3){bottom:0;right:0;border-bottom:0.25mm solid #000;border-right:0.25mm solid #000}'
+    + '.marks i:nth-child(4){bottom:0;left:0;border-bottom:0.25mm solid #000;border-left:0.25mm solid #000}'
+    + '@media print{.bar{display:none}.marks{display:block}}'
+    + '</style></head><body>'
+    + '<div class="bar"><label><input type="checkbox" onchange="document.body.classList.toggle(\'show-used\',this.checked)"> إظهار الأكواد المستخدمة</label>'
+    + '<button onclick="window.print()">طباعة</button></div>'
+    + '<div class="phead"><div class="brand"><span class="mk">◈</span> مدينة العلم</div>'
+    + '<div class="side"><div><b>كروت أكواد</b> — ' + esc(opts.className) + ' · ' + esc(opts.classCode) + '</div>'
+    + '<div class="url">افتح اللعبة: ' + esc(gameUrl) + ' واكتب الكود</div></div></div>'
+    + '<div class="rule"></div>'
+    + '<div class="marks"><i></i><i></i><i></i><i></i></div>'
+    + '<div class="grid">' + cards + '</div></body></html>';
+  const w = window.open('', '_blank');
+  if (!w) { toast('المتصفح منع فتح نافذة الطباعة'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+}
+
+/* ============================== الإقلاع ============================== */
+function show(view) {
+  ['view-login', 'view-app'].forEach(v => { $(v).hidden = v !== view; });
+}
+
+async function initSupabase() {
+  const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  S.sb = mod.createClient(CFG.projectUrl, CFG.anonKey, { auth: { persistSession: true } });
+  S.sb.auth.onAuthStateChange((_e, session) => { S.session = session; if (session) enterApp(); else show('view-login'); });
+  const { data } = await S.sb.auth.getSession();
+  S.session = data && data.session;
+  if (S.session) await enterApp(); else show('view-login');
+}
+
+let _enterUid = null, _enterAt = 0;
+async function enterApp() {
+  const uid = (S.session && S.session.user && S.session.user.id) || null;
+  const now = Date.now();
+  if (uid && uid === _enterUid && now - _enterAt < 5000) return;
+  _enterUid = uid; _enterAt = now;
+  show('view-app');
+  try {
+    S.who = await rpc('whoami');
+  } catch (e) {
+    showErr($('err-app'), errText(e));
+    return;
+  }
+  S.role = S.who.admin ? 'admin' : 'teacher';
+  $('role-badge').textContent = S.role === 'admin' ? 'إدارة' : ('معلم · ' + (S.who.teacher_uid || '—'));
+  $('who').textContent = S.who.email || '';
+  buildNav();
+  const first = S.role === 'admin' ? 'overview' : 't-home';
+  await go(S.screen && navItems().some(([id]) => id === S.screen) ? S.screen : first);
+}
+
+function setLoginRole(role) {
+  S.loginRole = role;
+  const t = $('role-teacher'), a = $('role-admin');
+  if (t && a) {
+    t.className = 'btn' + (role === 'teacher' ? '' : ' quiet');
+    a.className = 'btn' + (role === 'admin' ? '' : ' quiet');
+  }
+  const lab = $('login-id-label'), inp = $('login-email');
+  if (lab) lab.textContent = role === 'admin' ? 'الإيميل' : 'كود المعلم (TCH-…)';
+  if (inp) { inp.placeholder = role === 'admin' ? 'name@example.com' : 'TCH-XXXXX'; inp.value = ''; }
+  showErr($('login-err'), '');
+}
+// لو الـHTML مش فيه تبويبات الأدوار، نضيفها هنا (الواجهة بس — الصلاحيات من السيرفر)
+(function ensureRoleTabs() {
+  if (document.getElementById('role-tabs')) return;
+  const form = document.getElementById('login-form');
+  if (!form || !form.parentNode) return;
+  const wrap = document.createElement('div');
+  wrap.id = 'role-tabs';
+  wrap.style.cssText = 'display:flex;gap:8px;margin-top:14px';
+  const t = document.createElement('button');
+  t.type = 'button'; t.id = 'role-teacher'; t.className = 'btn'; t.textContent = 'معلم';
+  t.style.cssText = 'flex:1;padding:11px';
+  const a = document.createElement('button');
+  a.type = 'button'; a.id = 'role-admin'; a.className = 'btn quiet'; a.textContent = 'موظف';
+  a.style.cssText = 'flex:1;padding:11px';
+  wrap.appendChild(t); wrap.appendChild(a);
+  form.parentNode.insertBefore(wrap, form);
+})();
+
+S.loginRole = 'teacher';
+if ($('role-teacher')) $('role-teacher').onclick = () => setLoginRole('teacher');
+if ($('role-admin')) $('role-admin').onclick = () => setLoginRole('admin');
+setLoginRole('teacher');
+
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  showErr($('login-err'), '');
+  const b = $('btn-login'); b.disabled = true; b.textContent = 'بندخل...';
+  try {
+    const idRaw = $('login-email').value.trim();
+    const looksEmail = idRaw.indexOf('@') > 0;
+    if (S.loginRole === 'admin' || looksEmail) {
+      const { error } = await S.sb.auth.signInWithPassword({ email: idRaw, password: $('login-pass').value });
+      if (error) throw new Error('bad_credentials');
+    } else {
+      if (!/^TCH-/i.test(idRaw)) throw new Error('bad_uid_format');
+      const res = await apiCall('/login', { id: idRaw.toUpperCase(), password: $('login-pass').value });
+      if (!res || !res.session || !res.session.access_token) throw new Error('bad_credentials');
+      const { error } = await S.sb.auth.setSession({ access_token: res.session.access_token, refresh_token: res.session.refresh_token });
+      if (error) throw new Error('bad_credentials');
+    }
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    showErr($('login-err'), msg === 'bad_uid_format'
+      ? 'اكتب كود المعلم بالشكل TCH-XXXXX، أو اختار «موظف» لو بتدخل بإيميل.'
+      : (S.loginRole === 'admin' ? 'الإيميل أو كلمة السر غلط.' : 'الكود أو كلمة السر غلط.'));
+  }
+  b.disabled = false; b.textContent = 'دخول';
+});
+
+$('btn-out').onclick = async () => { await S.sb.auth.signOut(); S.session = null; S.screen = null; show('view-login'); };
+$('btn-menu').onclick = () => $('sidebar').classList.toggle('open');
+
+/* الإقلاع: نظهر شاشة الدخول فورًا، والزرار مقفول لحد ما المكتبة تجهز */
+show('view-login');
+$('btn-login').disabled = true;
+$('btn-login').textContent = 'بنجهّز...';
+initSupabase()
+  .then(() => { $('btn-login').disabled = false; $('btn-login').textContent = 'دخول'; })
+  .catch(() => {
+    show('view-login');
+    $('btn-login').disabled = true;
+    $('btn-login').textContent = 'دخول';
+    showErr($('login-err'), 'مش قادر أحمّل الاتصال، جرّب تحديث الصفحة.');
+  });
