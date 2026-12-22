@@ -1020,7 +1020,12 @@ SCREENS['t-classes'] = async (host) => {
       { label: 'الحالة', render: x => x.used ? pill('مستخدم', 'ok') : pill('متاح') },
       { label: 'آخر دخول', render: x => x.last_seen ? fmtDate(x.last_seen) : '—' },
       { label: 'QR', render: x => qrNode(x.code, 72) || '—' },
-      { label: '', cls: 'acts', render: x => btn('تسمية', 'sec', () => renameStudent(x, r)) }
+      { label: '', cls: 'acts', render: x => {
+          const w = el('div', 'row'); w.style.gap = '6px';
+          w.appendChild(btn('بيانات', 'sec', () => renameStudent(x, r)));
+          w.appendChild(btn('حرّر الجهاز', 'sec', () => releaseDevice(x, r)));
+          return w;
+        } }
     ], codes, 'مفيش أكواد لسه — الأكواد بتتولّد تلقائيًا مع إنشاء الفصل.');
     host.appendChild(cc);
   }
@@ -1040,20 +1045,30 @@ function fallbackCopy(txt, done) {
   document.body.removeChild(ta);
 }
 function renameStudent(x, r) {
-  modal('اسم الطالب · ' + x.code, (body) => {
+  modal('بيانات الطالب · ' + x.code, (body) => {
     body.appendChild(el('p', 'sub', 'كود الطالب في فصل «' + r.name + '». الاسم بيظهر للمعلم في التقارير.'));
     const f = el('div', 'field'); f.appendChild(el('label', null, 'اسم الطالب'));
     const i = el('input'); i.type = 'text'; i.value = x.student_name || ''; f.appendChild(i);
     body.appendChild(f);
+    const f2 = el('div', 'field'); f2.appendChild(el('label', null, 'رقم موبايل ولي الأمر'));
+    const ph = el('input'); ph.type = 'tel'; ph.inputMode = 'numeric';
+    ph.placeholder = '01xxxxxxxxx';
+    ph.value = x.phone || '';
+    f2.appendChild(ph);
+    f2.appendChild(el('p', 'sub', 'لو الطالب غيّر الموبايل، بيكتب الرقم ده في اللعبة عشان ينقل الكود على جهازه الجديد.'));
+    body.appendChild(f2);
     const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
     body.appendChild(btn('حفظ', '', async (ev) => {
       const b = ev.target; showErr(err, '');
       const v = (i.value || '').trim();
+      const p = (ph.value || '').replace(/[^0-9+]/g, '');
       if (v.length < 2) { showErr(err, 'اكتب الاسم (حرفين على الأقل).'); return; }
+      if (p && p.replace(/[^0-9]/g, '').length < 10) { showErr(err, 'رقم الموبايل لازم يكون ١٠ أرقام على الأقل.'); return; }
       b.disabled = true;
       try {
         await rpc('teacher_set_student_name', { p_student_id: x.student_id, p_name: v });
-        closeModal(); toast('اتحفظ الاسم'); await go('t-classes');
+        if (x.phone || p) await rpc('teacher_set_guardian_phone', { p_student_id: x.student_id, p_phone: p });
+        closeModal(); toast('اتحفظت البيانات'); await go('t-classes');
       } catch (e) { showErr(err, errText(e)); b.disabled = false; }
     }));
   });
