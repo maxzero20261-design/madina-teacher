@@ -394,7 +394,7 @@ SCREENS.plans = async (host) => {
         const t = m == null ? (u + ' - بلا حد') : (u + ' من ' + m);
         return (m != null && u > m) ? pill(t, 'warn') : t;
       } },
-    { label: 'رقم التواصل', cls: 'mono', render: r => r.contact_phone || '—' },
+    { label: 'رقم التواصل', cls: 'mono', render: r => fmtPhone(r.contact_phone) || '—' },
     { label: 'الحالة', render: r => r.status === 'pending' ? pill('مستني موافقة', 'warn') : (r.status === 'active' ? pill('مفعّل', 'ok') : pill(r.status || '—')) },
     { label: 'اتعمل', render: r => fmtDate(r.created_at) },
     { label: 'أوامر', cls: 'acts', render: r => {
@@ -442,6 +442,13 @@ function planForm(p) {
       } catch (e) { showErr(err, errText(e)); b.disabled = false; }
     }));
   });
+}
+
+function fmtPhone(v) {
+  const d = String(v || '').replace(/[^0-9]/g, '');
+  if (!d) return '';
+  if (d.length === 10 && d.charAt(0) === '1') return '0' + d;
+  return d;
 }
 
 function notDeployed(e) {
@@ -583,7 +590,7 @@ SCREENS.students = async (host) => {
     { label: 'المعلم', render: r => r.teacher_name || '—' },
     { label: 'محاولات', render: r => String(num(r.attempts)) },
     { label: 'دقة', render: r => (r.attempts ? Math.round(100 * num(r.correct) / num(r.attempts)) + '%' : '—') },
-    { label: 'الموبايل', cls: 'mono', render: r => r.phone || '—' },
+    { label: 'الموبايل', cls: 'mono', render: r => fmtPhone(r.phone) || '—' },
     { label: 'الجهاز', render: r => r.device_bound ? pill('مربوط', 'ok') : pill('مش مربوط') },
     { label: 'آخر ظهور', render: r => fmtDate(r.last_seen) },
     { label: 'أوامر', cls: 'acts', render: r => {
@@ -1389,7 +1396,7 @@ function renameStudent(x, r) {
     const f2 = el('div', 'field'); f2.appendChild(el('label', null, 'رقم موبايل ولي الأمر'));
     const ph = el('input'); ph.type = 'tel'; ph.inputMode = 'numeric';
     ph.placeholder = '01xxxxxxxxx';
-    ph.value = x.phone || '';
+    ph.value = fmtPhone(x.phone);
     f2.appendChild(ph);
     f2.appendChild(el('p', 'sub', 'لو الطالب غيّر الموبايل، بيكتب الرقم ده في اللعبة عشان ينقل الكود على جهازه الجديد.'));
     body.appendChild(f2);
