@@ -147,15 +147,11 @@ async function init() {
   const savedCfg = loadCfg();
   S.cfg = (savedCfg && savedCfg.projectUrl && savedCfg.anonKey) ? savedCfg : DEFAULT_CFG;
   saveCfg(S.cfg);
-  if (false) {
-    show('view-setup');
-    return;
-  }
   await initSupabase();
 }
 
 function show(id) {
-  ['view-setup', 'view-login', 'view-app'].forEach((v) => { $(v).hidden = v !== id; });
+  ['view-login', 'view-app'].forEach((v) => { $(v).hidden = v !== id; });
 }
 
 async function initSupabase() {
@@ -213,8 +209,7 @@ $('login-form').addEventListener('submit', async (e) => {
           bad_uid: 'الكود ده مش موجود. راجع الكود مع الإدارة.',
           bad_password: 'كلمة السر غلط.',
           teacher_disabled: 'الحساب معطّل. كلّم الإدارة.',
-          bad_uid_format: 'شكل الكود مش صح (زي TCH-7K4M2).',
-          bad_uid: 'الكود ده مش موجود. راجع الكود مع الإدارة.'
+          bad_uid_format: 'شكل الكود مش صح (زي TCH-7K4M2).'
         };
         throw new Error(map[code] || code);
       }
