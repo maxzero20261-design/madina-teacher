@@ -515,8 +515,17 @@ function moveStudent(r) {
 }
 
 SCREENS.space = async (host) => {
-  const [rows, tot] = await Promise.all([rpc('admin_space_report'), rpc('admin_space_total')]);
   host.innerHTML = '';
+  let rows, tot;
+  try {
+    const res = await Promise.all([rpc('admin_space_report'), rpc('admin_space_total')]);
+    rows = res[0]; tot = res[1];
+  } catch (e) {
+    const c0 = card('المساحة — تقديري');
+    c0.appendChild(el('div', 'muted', notDeployed(e) ? 'شاشة المساحة محتاجة تنفيذ migration_v27 الأول (الدوال لسه مش موجودة في القاعدة).' : errText(e)));
+    host.appendChild(c0);
+    return;
+  }
   const kb = (b) => {
     const n = Number(b || 0);
     if (n >= 1048576) return (Math.round(n / 104857.6) / 10) + ' ميجا';
@@ -834,12 +843,77 @@ SCREENS.books = async (host) => {
           docs.forEach(d => wrap.appendChild(pill(d.title || d.slug, d.exists ? 'ok' : 'bad')));
           return wrap;
         } },
+      { label: 'الغلاف', render: b => {
+          if (!b.cover_url) return pill('مفيش', 'warn');
+          const im = el('img');
+          im.src = b.cover_url;
+          im.style.width = '34px'; im.style.height = '46px';
+          im.style.objectFit = 'cover'; im.style.borderRadius = '6px';
+          im.style.border = '1px solid var(--line)';
+          return im;
+        } },
       { label: 'PDF', render: b => b.pdf_url ? pill('مرفوع', 'ok') : pill('مفيش', 'warn') },
       { label: 'أوامر', cls: 'acts', render: b => btn('تعديل', 'sec', () => bookForm(b, t)) }
     ], t.books || [], 'مفيش كتب في التبويب ده.');
     host.appendChild(c);
   });
 };
+
+function fmtSize(n){ return n >= 1048576 ? (n/1048576).toFixed(2)+' ميجا' : Math.round(n/1024)+' كيلو'; }
+function coverPathFromUrl(u){
+  if (!u) return null;
+  const k = '/covers/';
+  const i = String(u).indexOf(k);
+  return i < 0 ? null : String(u).slice(i + k.length).split('?')[0];
+}
+function loadImageFile(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => res({ im: im, url: url });
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('الصورة مش مقروءة')); };
+    im.src = url;
+  });
+}
+function cvToBlob(cv, type, q){
+  return new Promise((res) => { try { cv.toBlob(b => res(b), type, q); } catch (e) { res(null); } });
+}
+async function compressCover(file){
+  const MAXSIDE = 800, LIMIT = 300 * 1024;
+  const ld = await loadImageFile(file);
+  try {
+    let w = ld.im.naturalWidth || ld.im.width, h = ld.im.naturalHeight || ld.im.height;
+    const scale = Math.min(1, MAXSIDE / Math.max(w, h));
+    w = Math.max(1, Math.round(w * scale)); h = Math.max(1, Math.round(h * scale));
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const cx = cv.getContext('2d');
+    cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, w, h);
+    cx.drawImage(ld.im, 0, 0, w, h);
+    let best = null;
+    for (const q of [0.82, 0.72, 0.62, 0.52, 0.42]) {
+      const bl = await cvToBlob(cv, 'image/webp', q);
+      if (!bl) break;
+      best = bl;
+      if (bl.size <= LIMIT) break;
+    }
+    if (!best) {
+      for (const q of [0.82, 0.72, 0.62, 0.52, 0.42]) {
+        const bl = await cvToBlob(cv, 'image/jpeg', q);
+        if (!bl) break;
+        best = bl;
+        if (bl.size <= LIMIT) break;
+      }
+    }
+    if (!best) throw new Error('المتصفح مش قادر يضغط الصورة');
+    const isJpeg = best.type && best.type.indexOf('jpeg') >= 0;
+    if (file.size <= LIMIT && file.size <= best.size) {
+      const ft = file.type || 'image/jpeg';
+      return { blob: file, type: ft, ext: ft.indexOf('png') >= 0 ? 'png' : (ft.indexOf('webp') >= 0 ? 'webp' : 'jpg'), w: ld.im.naturalWidth, h: ld.im.naturalHeight, kept: true };
+    }
+    return { blob: best, type: best.type || (isJpeg ? 'image/jpeg' : 'image/webp'), ext: isJpeg ? 'jpg' : 'webp', w: w, h: h, kept: false };
+  } finally { URL.revokeObjectURL(ld.url); }
+}
 
 async function bookForm(b, tab) {
   const isNew = !b;
@@ -887,6 +961,99 @@ async function bookForm(b, tab) {
     };
     pdf.addEventListener('input', () => { clearTimeout(pdf._t); pdf._t = setTimeout(renderPdf, 500); });
     renderPdf();
+    const coverWrap = el('div');
+    coverWrap.style.marginTop = '12px';
+    body.appendChild(coverWrap);
+    let coverUrl = (!isNew && b.cover_url) ? b.cover_url : null;
+    const drawCover = () => {
+      coverWrap.innerHTML = '';
+      const hd = el('div', 'hint', 'غلاف الكتاب');
+      hd.style.fontWeight = '700';
+      hd.style.color = 'var(--ink)';
+      hd.style.marginBottom = '6px';
+      coverWrap.appendChild(hd);
+      if (isNew) { coverWrap.appendChild(el('div', 'muted', 'احفظ الكتاب الأول، وبعدها ترفع الغلاف من زرار «تعديل».')); return; }
+      const row = el('div', 'row');
+      row.style.gap = '10px';
+      row.style.alignItems = 'flex-start';
+      if (coverUrl) {
+        const im = el('img');
+        im.src = coverUrl;
+        im.style.width = '86px'; im.style.height = '120px';
+        im.style.objectFit = 'cover'; im.style.borderRadius = '9px';
+        im.style.border = '1px solid var(--line)';
+        row.appendChild(im);
+      } else {
+        const ph = el('div', 'muted', 'مفيش غلاف');
+        ph.style.width = '86px'; ph.style.height = '120px';
+        ph.style.display = 'flex'; ph.style.alignItems = 'center'; ph.style.justifyContent = 'center';
+        ph.style.border = '1px dashed var(--line)'; ph.style.borderRadius = '9px';
+        ph.style.fontSize = '12px'; ph.style.textAlign = 'center';
+        row.appendChild(ph);
+      }
+      const col = el('div');
+      col.style.flex = '1';
+      col.style.minWidth = '0';
+      const fin = el('input');
+      fin.type = 'file';
+      fin.accept = 'image/*';
+      fin.style.fontSize = '13px';
+      const state = el('div', 'hint', coverUrl ? 'الغلاف الحالي محفوظ. اختار صورة تانية لو عايز تغيّره.' : 'اختار صورة (JPG أو PNG أو WebP). هتتصغّر تلقائيًا لأطول ضلع ٨٠٠ بكسل.');
+      const prog = el('div', 'hint', '');
+      col.appendChild(fin);
+      col.appendChild(state);
+      col.appendChild(prog);
+      const bts = el('div', 'row');
+      bts.style.gap = '6px'; bts.style.marginTop = '6px';
+      if (coverUrl) {
+        bts.appendChild(btn('حذف الغلاف', 'danger', async () => {
+          if (!confirm('تحذف غلاف «' + (b.name || b.id) + '»؟ الملف هيتشال من التخزين كمان.')) return;
+          try {
+            await rpc('admin_book_cover_set', { p_book_id: b.id, p_url: null });
+            const p = coverPathFromUrl(coverUrl);
+            if (p) { try { await S.sb.storage.from('covers').remove([p]); } catch (e) {} }
+            coverUrl = null;
+            drawCover();
+            toast('اتشال الغلاف');
+          } catch (e) { state.textContent = 'فشل الحذف: ' + errText(e); }
+        }));
+      }
+      col.appendChild(bts);
+      row.appendChild(col);
+      coverWrap.appendChild(row);
+      fin.onchange = async () => {
+        const f = fin.files && fin.files[0];
+        if (!f) return;
+        if (!/^image\//.test(f.type || '')) { state.textContent = 'الملف لازم يكون صورة.'; return; }
+        prog.textContent = 'بضغط الصورة...';
+        fin.disabled = true;
+        try {
+          const out = await compressCover(f);
+          prog.textContent = fmtSize(f.size) + ' ← ' + fmtSize(out.blob.size)
+            + (out.kept ? ' (الصورة أصلًا صغيرة، اترفعت زي ما هي)' : ' (' + String(out.type).replace('image/', '') + '، ' + out.w + '×' + out.h + ')');
+          const path = b.id + '/' + Date.now() + '.' + out.ext;
+          const up = await S.sb.storage.from('covers').upload(path, out.blob, { contentType: out.type, upsert: false });
+          if (up && up.error) throw up.error;
+          const pub = S.sb.storage.from('covers').getPublicUrl(path);
+          const url = pub && pub.data ? pub.data.publicUrl : null;
+          if (!url) throw new Error('مفيش رابط عام للملف');
+          await rpc('admin_book_cover_set', { p_book_id: b.id, p_url: url });
+          if (coverUrl) {
+            const old = coverPathFromUrl(coverUrl);
+            if (old && old !== path) { try { await S.sb.storage.from('covers').remove([old]); } catch (e) {} }
+          }
+          coverUrl = url;
+          drawCover();
+          toast('اتحفظ الغلاف');
+        } catch (e) {
+          prog.textContent = '';
+          state.textContent = 'فشل الرفع: ' + errText(e);
+          fin.disabled = false;
+        }
+      };
+    };
+    drawCover();
+
     const sort = field(body, 'الترتيب', input('number', isNew ? 0 : b.sort));
     const isRef = field(body, 'مرجع؟', select(['no', 'yes'], (!isNew && b.is_ref) ? 'yes' : 'no', { no: 'لأ', yes: 'أيوه' }));
     const active = field(body, 'الحالة', select(['yes', 'no'], (isNew || b.active) ? 'yes' : 'no', { yes: 'مفعّل', no: 'مقفول' }));
