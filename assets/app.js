@@ -737,26 +737,31 @@ SCREENS.brand = async (host) => {
   welcomeIn.rows = 3;
   welcomeIn.value = v.welcome_text || '';
   welcomeIn.placeholder = 'مثال: أهلاً بيك في مدينة العلم — ابدأ بدرس النهاردة واكسب ذهب.';
-  mk('نص الترحيب', welcomeIn, 'بيظهر للطالب مرة واحدة فوق شاشة المدينة أول ما يدخل.');
+  const welcomeField = mk('نص الترحيب', welcomeIn, 'بيظهر للطالب مرة واحدة فوق شاشة المدينة أول ما يدخل.');
+  welcomeField.parentNode.style.gridColumn = '1 / -1';
 
-  const toggle = (label, val, hint) => {
+  const toggle = (label, val, box) => {
     const wrap = el('label');
-    wrap.style.cssText = 'display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:700';
+    wrap.style.cssText = 'display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer;font-weight:700';
     const cb = el('input');
     cb.type = 'checkbox';
     cb.checked = val !== false;
     cb.style.cssText = 'width:20px;height:20px;accent-color:#d4af37';
     wrap.appendChild(cb);
     wrap.appendChild(el('span', null, label));
-    const f = el('div', 'field');
-    f.appendChild(wrap);
-    if (hint) f.appendChild(el('p', 'sub', hint));
-    grid.appendChild(f);
+    box.appendChild(wrap);
     return cb;
   };
-  const cbMarket = toggle('السوق شغّال', v.show_market);
-  const cbAuction = toggle('المزاد شغّال', v.show_auction);
-  const cbDaily = toggle('التحدي اليومي شغّال', v.show_daily);
+  const secBox = el('div');
+  const secField = el('div', 'field');
+  secField.style.gridColumn = '1 / -1';
+  secField.appendChild(el('label', null, 'أقسام اللعبة'));
+  secField.appendChild(secBox);
+  secField.appendChild(el('p', 'sub', 'أي قسم تقفله بيختفي من قايمة اللعبة على طول، ولو الشاشة مفتوحة بترجع للمدينة.'));
+  grid.appendChild(secField);
+  const cbMarket = toggle('السوق شغّال', v.show_market, secBox);
+  const cbAuction = toggle('المزاد شغّال', v.show_auction, secBox);
+  const cbDaily = toggle('التحدي اليومي شغّال', v.show_daily, secBox);
 
   const err = el('div', 'err');
   err.hidden = true;
