@@ -239,6 +239,7 @@ const ADMIN_NAV = [
   ['plans', 'الباقات'],
   ['settings', 'الإعدادات'],
   ['brand', 'التخصيص'],
+  ['week', 'المسابقة'],
   ['space', 'المساحة'],
   ['docs', 'المنهج'],
   ['codes', 'أكواد المنح'],
@@ -253,6 +254,7 @@ const ADMIN_NAV = [
 const TEACHER_NAV = [
   ['t-home', 'نظرة عامة'],
   ['t-classes', 'فصولي'],
+  ['t-week', 'المسابقة'],
   ['t-codes', 'أكواد المنح'],
   ['t-curriculum', 'المنهج'],
   ['t-notifs', 'الإشعارات']
@@ -275,7 +277,7 @@ function buildNav() {
 const TITLES = {
   overview: 'نظرة عامة', students: 'الطلاب', classes: 'الفصول', docs: 'المنهج',
   books: 'الكتب', teachers: 'المعلمون', schools: 'المدارس', stats: 'الإحصائيات',
-  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات', 'settings': 'الإعدادات', 'space': 'المساحة', 'brand': 'التخصيص',
+  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات', 'settings': 'الإعدادات', 'space': 'المساحة', 'brand': 'التخصيص', 'week': 'المسابقة', 't-week': 'المسابقة',
   codes: 'أكواد المنح', 't-codes': 'أكواد المنح',
   't-curriculum': 'المنهج',
   notifs: 'الإشعارات', 't-notifs': 'الإشعارات'
@@ -846,6 +848,217 @@ SCREENS.brand = async (host) => {
   [cbMarket, cbAuction, cbDaily].forEach(n => n.addEventListener('change', paintPrev));
   paintPrev();
 };
+
+/* ===== المسابقة الأسبوعية بين الفصول ===== */
+/* النقاط من attempts على السيرفر: ٥ لكل إجابة صح. الأسبوع سبت → جمعة بتوقيت القاهرة.
+   الجائزة بتتوزّع مرة واحدة للأسبوع المقفول بس (admin_week_award). */
+const WEEK_KEY = 'contest';
+
+function weekLabel(w) {
+  if (!w || !w.start) return '—';
+  try {
+    const f = (v) => new Date(v + 'T00:00:00').toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
+    return f(w.start) + ' — ' + f(w.end);
+  } catch (e) { return String(w.start); }
+}
+function dayBack(iso, days) {
+  const d = new Date(iso + 'T00:00:00');
+  d.setDate(d.getDate() - days);
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+
+SCREENS.week = async (host) => {
+  const admin = S.role === 'admin';
+  const pick = S.weekPick === 'last' ? 'last' : 'now';
+  host.innerHTML = '';
+  const head = card('مسابقة الفصول الأسبوعية', btn('تحديث', 'sec', () => go('week')));
+  host.appendChild(head);
+
+  let cur = null, err = '';
+  try { cur = admin ? await rpc('admin_week_board', {}) : await rpc('teacher_week_board'); }
+  catch (e) { err = errText(e); }
+  if (err) {
+    head.appendChild(el('div', 'hint', notDeployed(err)
+      ? 'المسابقة محتاجة تنفيذ migration_v38_week_contest.sql على القاعدة — الدوال لسه مش موجودة.'
+      : errAr(err)));
+    return;
+  }
+
+  let d = cur;
+  if (admin && pick === 'last' && cur && cur.week) {
+    try { d = await rpc('admin_week_board', { p_week_start: dayBack(cur.week.current_start, 7) }); }
+    catch (e) { head.appendChild(el('div', 'hint', errAr(e))); return; }
+  }
+
+  head.appendChild(el('div', 'hint',
+    'الأسبوع من السبت ٠٠:٠٠ لخميس/جمعة ٢٣:٥٩ بتوقيت القاهرة. نقاط الفصل = ٥ لكل إجابة صح من محاولات طلبته (من السيرفر، مش عدّاد في المتصفح).'));
+
+  const wkRow = el('div', 'row');
+  wkRow.style.cssText = 'gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center';
+  wkRow.appendChild(el('b', null, 'أسبوع ' + weekLabel(d.week)));
+  wkRow.appendChild(d.week.open ? pill('مفتوح', 'ok') : pill('مقفول'));
+  wkRow.appendChild(el('span', 'sub', 'الجائزة: ' + num(d.prize_gold) + ' ذهب لكل طالب في الفصل الفايز'));
+  if (admin) {
+    const sel = el('div', 'row');
+    sel.style.cssText = 'gap:6px;margin-inline-start:auto';
+    const bNow = btn('الأسبوع الجاري', pick === 'now' ? '' : 'sec', () => { S.weekPick = 'now'; go('week'); });
+    const bLast = btn('الأسبوع اللي فات', pick === 'last' ? '' : 'sec', () => { S.weekPick = 'last'; go('week'); });
+    sel.appendChild(bNow); sel.appendChild(bLast);
+    wkRow.appendChild(sel);
+  }
+  head.appendChild(wkRow);
+
+  if (!d.enabled) {
+    head.appendChild(el('div', 'hint', 'المسابقة متوقفة دلوقتي من الإعدادات — الطلبة مش شايفينها في اللعبة.'));
+  }
+
+  const board = d.board || [];
+  const active = board.filter(r => num(r.points) > 0);
+  const sum = el('div', 'stat-grid');
+  sum.appendChild(statBox('فصول بتنافس', active.length));
+  sum.appendChild(statBox('أعلى نقاط', active.length ? num(active[0].points) : 0));
+  sum.appendChild(statBox('طلبة نشطين', board.reduce((a, r) => a + num(r.students), 0)));
+  sum.appendChild(statBox('الجائزة للطالب', num(d.prize_gold)));
+  head.appendChild(sum);
+
+  const tbox = el('div');
+  tbox.style.marginTop = '8px';
+  head.appendChild(tbox);
+  table(tbox, [
+    { label: 'المركز', render: r => String(r.rank) },
+    { label: 'الفصل', render: r => r.class_name },
+    { label: 'المعلم', render: r => (admin ? (r.teacher_name || '—') : '—') },
+    { label: 'النقاط', render: r => String(num(r.points)) },
+    { label: 'طلبة نشطين', render: r => String(num(r.students)) }
+  ], admin ? board : (d.mine || []), admin ? 'مفيش فصول لسه.' : 'مفيش فصول مربوطة بحسابك.');
+
+  if (admin) {
+    /* ---- مبلغ الجائزة + تشغيل/إيقاف ---- */
+    const pc = card('إعدادات المسابقة');
+    const prow = el('div', 'grid2');
+    pc.appendChild(prow);
+    const goldIn = input('number', num(d.prize_gold), '50');
+    goldIn.min = '0'; goldIn.max = '100000'; goldIn.step = '5';
+    field(prow, 'الذهب لكل طالب في الفصل الفايز', goldIn);
+    const onWrap = el('div', 'field');
+    onWrap.appendChild(el('label', null, 'المسابقة شغالة'));
+    const onCb = el('input');
+    onCb.type = 'checkbox';
+    onCb.checked = d.enabled !== false;
+    onCb.style.cssText = 'width:20px;height:20px;accent-color:#d4af37';
+    onWrap.appendChild(onCb);
+    onWrap.appendChild(el('p', 'sub', 'لو قفلتها الكارت بيختفي من اللعبة، والترتيب بيفضل محفوظ.'));
+    prow.appendChild(onWrap);
+    const perr = el('div', 'err'); perr.hidden = true; pc.appendChild(perr);
+    const saveP = btn('حفظ إعدادات المسابقة', '', async () => {
+      showErr(perr, '');
+      saveP.disabled = true;
+      try {
+        await rpc('admin_game_config_save', {
+          p_key: WEEK_KEY,
+          p_value: { enabled: !!onCb.checked, prize_gold: Math.max(0, Math.round(num(goldIn.value))) }
+        });
+        toast('اتحفظت إعدادات المسابقة');
+        await go('week');
+      } catch (e) { showErr(perr, errAr(e)); }
+      saveP.disabled = false;
+    });
+    const pact = el('div', 'row'); pact.style.marginTop = '12px';
+    pact.appendChild(saveP);
+    pc.appendChild(pact);
+    host.appendChild(pc);
+
+    /* ---- الجائزة ---- */
+    const ac = card('جائزة الأسبوع');
+    if (d.awarded) {
+      ac.appendChild(el('div', 'hint', 'الجائزة اتوزّعت خلاص على أسبوع ' + weekLabel(d.week) + '.'));
+      const done = el('div', 'row');
+      done.style.cssText = 'gap:16px;flex-wrap:wrap;margin-top:8px';
+      done.appendChild(el('b', null, 'الفصل: ' + (d.awarded.class_name || '—')));
+      done.appendChild(el('span', null, 'الطلبة: ' + num(d.awarded.students_paid)));
+      done.appendChild(el('span', null, 'الذهب لكل طالب: ' + num(d.awarded.gold_per_student)));
+      done.appendChild(el('span', null, 'الإجمالي: ' + (num(d.awarded.students_paid) * num(d.awarded.gold_per_student))));
+      ac.appendChild(done);
+      if (d.awarded.awarded_at) ac.appendChild(el('p', 'sub', 'اتوزّعت ' + fmtDate(d.awarded.awarded_at)));
+    } else if (d.week.open) {
+      ac.appendChild(el('div', 'hint', 'الأسبوع لسه مفتوح — مفيش توزيع على أسبوع جاري. الجائزة بتتفتح بعد ما الأسبوع يقفل (آخر يوم الجمعة ٢٣:٥٩).'));
+      const b = btn('وزّع الجائزة', 'sec', () => {});
+      b.disabled = true;
+      ac.appendChild(b);
+    } else if (!d.winner) {
+      ac.appendChild(el('div', 'hint', 'مفيش نقاط في الأسبوع ده — مفيش فايز يتوزّع عليه.'));
+    } else {
+      const w = d.winner;
+      const wrow = el('div', 'row');
+      wrow.style.cssText = 'gap:16px;flex-wrap:wrap;margin-top:6px';
+      wrow.appendChild(el('b', null, 'الفايز: ' + w.class_name));
+      wrow.appendChild(el('span', null, 'النقاط: ' + num(w.points)));
+      wrow.appendChild(el('span', null, 'الطلبة: ' + num(w.roster)));
+      wrow.appendChild(el('span', null, 'الإجمالي: ' + num(w.total_gold) + ' ذهب'));
+      ac.appendChild(wrow);
+      ac.appendChild(el('p', 'sub', 'التوزيع بيدّي كل طالب في الفصل ' + num(d.prize_gold) + ' ذهب مرة واحدة، ومش بيتكرر لنفس الأسبوع.'));
+      const b = btn('وزّع الجائزة على ' + w.class_name, '', () => confirmAward(d));
+      b.style.marginTop = '8px';
+      ac.appendChild(b);
+    }
+    host.appendChild(ac);
+  } else {
+    const tc = card('أعلى ٥ فصول في المدرسة');
+    const topBox = el('div');
+    tc.appendChild(topBox);
+    table(topBox, [
+      { label: 'المركز', render: r => String(r.rank) },
+      { label: 'الفصل', render: r => r.class_name },
+      { label: 'النقاط', render: r => String(num(r.points)) }
+    ], d.top || [], 'مفيش بيانات.');
+    host.appendChild(tc);
+  }
+};
+
+SCREENS['t-week'] = async (host) => { await SCREENS.week(host); };
+
+function confirmAward(d) {
+  const w = d.winner;
+  modal('تأكيد توزيع الجائزة', (body) => {
+    body.appendChild(el('p', 'sub', 'راجع الأرقام قبل التوزيع. الذهب بيتحسب مرة واحدة للأسبوع ده ومش بيترجع.'));
+    const rows = [
+      ['الأسبوع', weekLabel(d.week)],
+      ['الفصل الفايز', w.class_name],
+      ['نقاط الفصل', num(w.points)],
+      ['عدد الطلبة اللي هياخدوا', num(w.roster)],
+      ['الذهب لكل طالب', num(d.prize_gold)],
+      ['إجمالي الذهب', num(w.total_gold)]
+    ];
+    const box = el('div');
+    box.style.cssText = 'margin:10px 0;border:1px solid var(--line);border-radius:12px;padding:10px 12px';
+    rows.forEach(([k, v]) => {
+      const r = el('div', 'row');
+      r.style.cssText = 'justify-content:space-between;gap:12px;padding:4px 0';
+      r.appendChild(el('span', 'sub', k));
+      r.appendChild(el('b', null, String(v)));
+      box.appendChild(r);
+    });
+    body.appendChild(box);
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    const goBtn = btn('أيوه، وزّع ' + num(w.total_gold) + ' ذهب', '', async () => {
+      showErr(err, '');
+      goBtn.disabled = true;
+      goBtn.textContent = 'بنوزّع…';
+      try {
+        const r = await rpc('admin_week_award', { p_week_start: d.week.start });
+        if (r && r.duplicate) toast('الأسبوع ده اتوزّع قبل كده — مفيش حاجة اتكررت');
+        else toast('اتوزّع ' + num((r && r.award && r.award.total_gold) || w.total_gold) + ' ذهب على ' + num((r && r.award && r.award.students_paid) || w.roster) + ' طالب');
+        await go('week');
+      } catch (e) {
+        showErr(err, errAr(e));
+        goBtn.disabled = false;
+        goBtn.textContent = 'أيوه، وزّع ' + num(w.total_gold) + ' ذهب';
+      }
+    });
+    body.appendChild(goBtn);
+  });
+}
 
 SCREENS.students = async (host) => {
   const rows = await rpc('admin_students_list');
