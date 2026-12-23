@@ -5,6 +5,11 @@
 -- homework stay open with no lock. Missions only move XP and the mission wallet
 -- (gold). A missed daily never hides content; it opens a compensation mission.
 --
+-- Gold is NOT awarded in phase 1 (product decision): the game already has a
+-- client-side city economy (res.gold) and two wallets in one game confuse the
+-- student. missions.gold_reward and xp_events.gold stay in place, always 0,
+-- until the city economy moves server-side. Nothing spends gold here.
+--
 -- XP is server-side only. It is never read from student_state (that jsonb is
 -- client-controlled). Every XP/gold change is a row in xp_events, so it can be
 -- audited and deleted.
@@ -359,6 +364,15 @@ begin
     end if;
   end if;
 
+  -- a mission with nothing to answer cannot start (clear message, not an empty run)
+  if not exists (
+       select 1 from public.questions q
+         join public.docs d on d.id = q.doc_id
+        where q.deleted_at is null and q.status = 'published'
+          and (coalesce(array_length(m.doc_ids, 1), 0) = 0 or d.slug = any (m.doc_ids))) then
+    raise exception 'no_questions' using errcode = 'P0002';
+  end if;
+
   v_ends := case when m.time_limit_sec is null then null
                  else now() + make_interval(secs => m.time_limit_sec) end;
 
@@ -478,7 +492,8 @@ begin
                      then coalesce((m.settings->>'comp_factor')::numeric, 0.5)
                      else 1 end;
     v_xp := greatest(round(m.xp_reward * v_factor)::int, 0);
-    v_gold := greatest(round(m.gold_reward * v_factor)::int, 0);
+    -- phase 1: XP only. gold_reward is kept for later and never paid out.
+    v_gold := 0;
   else
     -- failing never blocks study; the penalty is opt-in per mission, default 0
     v_pen := greatest(coalesce((m.settings->>'xp_penalty_on_fail')::int, 0), 0);
@@ -541,6 +556,34 @@ begin
       'streak_days', p.streak_days, 'best_streak', p.best_streak, 'gold', p.gold, 'xp_next', v_next));
 end $$;
 
+
+-- questions for an open run: prompt + choices only, never answer_index
+create or replace function public.solo_questions(p_token text, p_run_id uuid, p_limit integer default 20)
+returns table (question_id uuid, doc_id text, prompt text, choices jsonb, ord integer)
+language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
+#variable_conflict use_column
+declare
+  st public.students;
+  r public.mission_runs;
+  m public.missions;
+begin
+  st := public.auth_student(p_token);
+  select * into r from public.mission_runs
+   where id = p_run_id and student_id = st.id and deleted_at is null;
+  if r.id is null then
+    raise exception 'run_not_found' using errcode = 'P0002';
+  end if;
+  select * into m from public.missions where id = r.mission_id;
+  return query
+    select q.id, d.slug, q.prompt, coalesce(q.choices, '[]'::jsonb), q.order_index
+      from public.questions q
+      join public.docs d on d.id = q.doc_id
+     where q.deleted_at is null and q.status = 'published'
+       and (coalesce(array_length(m.doc_ids, 1), 0) = 0 or d.slug = any (m.doc_ids))
+     order by q.order_index, q.id
+     limit greatest(1, least(coalesce(p_limit, 20), 50));
+end $$;
+
 -- ------------------------------------------------ 6) admin: missions CRUD
 create or replace function public.admin_missions_list()
 returns table (id uuid, slug text, title text, sub text, kind text, doc_ids text[],
@@ -571,6 +614,7 @@ returns jsonb
 language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare
   v_id uuid := p_id;
+  v_avail integer := 0;
 begin
   perform public.admin_guard();
   if coalesce(btrim(p_slug), '') = '' or coalesce(btrim(p_title), '') = '' then
@@ -579,13 +623,26 @@ begin
   if p_kind not in ('daily', 'compensation', 'dungeon', 'gate') then
     raise exception 'bad_kind' using errcode = '22023';
   end if;
+  -- a mission can never be passed if it asks for more correct answers than the
+  -- documents it covers actually have. refuse the save instead of shipping a trap.
+  if coalesce(array_length(p_doc_ids, 1), 0) > 0 then
+    select count(*) into v_avail
+      from public.questions q
+      join public.docs d on d.id = q.doc_id
+     where q.deleted_at is null and q.status = 'published'
+       and d.slug = any (p_doc_ids);
+    if greatest(coalesce(p_target_correct, 5), 1) > v_avail then
+      raise exception 'target_exceeds_questions: the chosen documents have % published questions', v_avail
+        using errcode = '22023';
+    end if;
+  end if;
   if v_id is null then
     insert into public.missions (slug, title, sub, kind, doc_ids, target_correct,
                                  time_limit_sec, xp_reward, gold_reward, level_min,
                                  daily_cap, enabled, sort, settings)
     values (btrim(p_slug), btrim(p_title), p_sub, p_kind, coalesce(p_doc_ids, '{}'),
             greatest(coalesce(p_target_correct, 5), 1), p_time_limit_sec,
-            greatest(coalesce(p_xp_reward, 0), 0), greatest(coalesce(p_gold_reward, 0), 0),
+            greatest(coalesce(p_xp_reward, 0), 0), 0,  -- gold stays 0 in phase 1
             greatest(coalesce(p_level_min, 1), 1), greatest(coalesce(p_daily_cap, 1), 0),
             coalesce(p_enabled, true), coalesce(p_sort, 0), coalesce(p_settings, '{}'::jsonb))
     returning id into v_id;
@@ -596,7 +653,7 @@ begin
            target_correct = greatest(coalesce(p_target_correct, 5), 1),
            time_limit_sec = p_time_limit_sec,
            xp_reward = greatest(coalesce(p_xp_reward, 0), 0),
-           gold_reward = greatest(coalesce(p_gold_reward, 0), 0),
+           gold_reward = 0,  -- gold stays 0 in phase 1
            level_min = greatest(coalesce(p_level_min, 1), 1),
            daily_cap = greatest(coalesce(p_daily_cap, 1), 0),
            enabled = coalesce(p_enabled, true),
@@ -703,10 +760,12 @@ revoke all on function public.solo_status(text) from public;
 revoke all on function public.solo_start(text, uuid, date) from public;
 revoke all on function public.solo_answer(text, uuid, uuid, integer, integer) from public;
 revoke all on function public.solo_finish(text, uuid) from public;
+revoke all on function public.solo_questions(text, uuid, integer) from public;
 grant execute on function public.solo_status(text) to anon, authenticated;
 grant execute on function public.solo_start(text, uuid, date) to anon, authenticated;
 grant execute on function public.solo_answer(text, uuid, uuid, integer, integer) to anon, authenticated;
 grant execute on function public.solo_finish(text, uuid) to anon, authenticated;
+grant execute on function public.solo_questions(text, uuid, integer) to anon, authenticated;
 
 revoke all on function public.admin_missions_list() from public, anon;
 revoke all on function public.admin_mission_save(uuid, text, text, text, text, text[], integer, integer, integer, integer, integer, integer, boolean, integer, jsonb) from public, anon;
@@ -732,10 +791,10 @@ select v.slug, v.title, v.sub, v.kind, '{}'::text[], v.target_correct,
        v.time_limit_sec, v.xp_reward, v.gold_reward, v.level_min,
        v.daily_cap, true, v.sort, v.settings::jsonb
   from (values
-    ('daily-review', 'مهمة اليوم', 'مراجعة سريعة', 'daily', 5, null::integer, 30, 10, 1, 1, 10, '{}'),
-    ('daily-deep',   'مهمة اليوم', 'مراجعة موسّعة', 'daily', 10, null::integer, 60, 20, 1, 1, 20, '{}'),
-    ('dungeon-quick','الزنزانة الفورية', '٣ دقايق ضد الوقت', 'dungeon', 8, 180, 40, 15, 1, 2, 30, '{}'),
-    ('gate-e1',      'البوابة الأولى', 'تفتح من المستوى ٣', 'gate', 12, 300, 120, 40, 3, 1, 40, '{}')
+    ('daily-review', 'مهمة اليوم', 'مراجعة سريعة', 'daily', 5, null::integer, 30, 0, 1, 1, 10, '{}'),
+    ('daily-deep',   'مهمة اليوم', 'مراجعة موسّعة', 'daily', 10, null::integer, 60, 0, 1, 1, 20, '{}'),
+    ('dungeon-quick','الزنزانة الفورية', '٣ دقايق ضد الوقت', 'dungeon', 8, 180, 40, 0, 1, 2, 30, '{}'),
+    ('gate-e1',      'البوابة الأولى', 'تفتح من المستوى ٣', 'gate', 12, 300, 120, 0, 3, 1, 40, '{}')
   ) as v(slug, title, sub, kind, target_correct, time_limit_sec, xp_reward, gold_reward, level_min, daily_cap, sort, settings)
  where not exists (select 1 from public.missions m where m.slug = v.slug and m.deleted_at is null);
 
@@ -771,6 +830,12 @@ select 'seed daily', count(*)::text from public.missions where kind = 'daily' an
 union all
 select 'seed dungeon', count(*)::text from public.missions where kind = 'dungeon' and deleted_at is null
 union all
-select 'seed gate', count(*)::text from public.missions where kind = 'gate' and deleted_at is null;
+select 'seed gate', count(*)::text from public.missions where kind = 'gate' and deleted_at is null
+union all
+select 'gold rewards zero', count(*)::text from public.missions where coalesce(gold_reward, 0) <> 0
+union all
+select 'fn solo_questions', count(*)::text from pg_proc where proname = 'solo_questions'
+union all
+select 'published questions', count(*)::text from public.questions where deleted_at is null and status = 'published';
 
 commit;
