@@ -924,7 +924,6 @@ SCREENS.week = async (host) => {
   sum.appendChild(statBox('فصول بنقاط', active.length));
   sum.appendChild(statBox('أعلى نقاط', active.length ? num(active[0].points) : 0));
   sum.appendChild(statBox('طلبة نشطين', board.reduce((a, r) => a + num(r.students), 0)));
-  sum.appendChild(statBox('الجائزة للطالب', num(d.prize_gold)));
   head.appendChild(sum);
 
   const tbox = el('div');
