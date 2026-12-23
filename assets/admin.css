@@ -206,3 +206,47 @@
   .tabhead .bkname{font-size:17px}
   .tabhead{padding-bottom:2px}
   .bkcover{width:26px;height:35px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:0 0 auto}
+
+  /* ---------- أكواد المنح ---------- */
+  .codebox{background:#141210;border:1px solid var(--gold-line);border-radius:14px;padding:16px 12px;text-align:center;margin-top:8px}
+  .codetext{font-size:26px;font-weight:900;letter-spacing:1px;color:#f6e7bb}
+  @media(max-width:560px){.codetext{font-size:21px;letter-spacing:0}}
+  .warnbox{background:var(--warn-soft);border:1px solid #4a3a18;color:#e0c98f;border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.6;margin-top:6px}
+
+/* ---------------- الإشعارات (جرس الهيدر + القايمة) ---------------- */
+.head-tools{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.bell-wrap{position:relative}
+.bell{position:relative;width:42px;height:42px;border-radius:13px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.bell:hover{background:var(--card2)}
+.bell.on{border-color:var(--gold-line);background:var(--brand-soft)}
+.bell-ico{font-size:17px;line-height:1;filter:grayscale(.15)}
+.bell-dot{position:absolute;top:-6px;left:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--danger);color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif}
+.bell-dot[hidden]{display:none}
+
+.notif-pop{position:absolute;top:50px;left:0;width:344px;max-width:calc(100vw - 24px);background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.6);z-index:80;overflow:hidden}
+.notif-pop[hidden]{display:none}
+.notif-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line);background:var(--card2)}
+.notif-head b{font-size:14px}
+.notif-mini{border:0;background:transparent;color:var(--brand);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:4px 0}
+.notif-mini:hover{text-decoration:underline}
+.notif-list{max-height:min(62vh,420px);overflow-y:auto}
+.notif-list.wide{max-height:none}
+.notif-row{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:right;border:0;background:transparent;color:var(--ink);font:inherit;padding:11px 14px;border-bottom:1px solid rgba(58,50,38,.5);cursor:pointer}
+.notif-row:last-child{border-bottom:0}
+.notif-row:hover{background:var(--card2)}
+.notif-row.unread{background:rgba(212,175,55,.06)}
+.notif-ico{flex:0 0 30px;width:30px;height:30px;border-radius:9px;background:var(--brand-soft);display:grid;place-items:center;font-size:15px}
+.notif-mid{min-width:0;flex:1}
+.notif-title{font-weight:700;font-size:13.5px;line-height:1.45}
+.notif-body{font-size:12.5px;color:var(--muted);line-height:1.5;margin-top:2px;overflow-wrap:anywhere}
+.notif-time{font-size:11.5px;color:var(--muted);margin-top:4px;opacity:.85}
+.notif-new{flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:var(--danger);margin-top:9px}
+.notif-more{width:100%;border:0;border-top:1px solid var(--line);background:var(--card2);color:var(--brand);font:inherit;font-weight:700;font-size:13px;padding:12px;cursor:pointer}
+.notif-more:hover{background:var(--brand-soft)}
+.notif-empty{padding:18px 14px;color:var(--muted);font-size:13px;text-align:center}
+@media(max-width:719px){
+  .notif-pop{position:fixed;top:64px;left:10px;right:10px;width:auto;max-width:none}
+  .notif-list{max-height:calc(100vh - 200px)}
+}
+.notif-actions{display:flex;gap:8px;flex-wrap:nowrap;align-items:center}
+.notif-actions .btn{padding:7px 11px;white-space:nowrap}
