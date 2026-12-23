@@ -53,3 +53,19 @@
   .main{padding:14px 14px 70px}
   .only-mobile{display:inline-flex}
 }
+
+/* ===== الهيكل العظمي (تحميل) — نفس هوية التصميم ===== */
+.sk{background:linear-gradient(90deg,var(--card) 25%,var(--card2) 37%,var(--card) 63%);
+  background-size:400% 100%;animation:sk-shine 1.3s ease-in-out infinite;
+  border:1px solid var(--line);border-radius:14px;display:block}
+@keyframes sk-shine{0%{background-position:100% 0}100%{background-position:-100% 0}}
+.boot-nav{display:flex;flex-direction:column;gap:8px;padding:6px 2px}
+.sk-nav{height:40px;border-radius:11px}
+.sk-title{width:170px;height:26px;border-radius:9px}
+.sk-bell{width:42px;height:42px;border-radius:13px}
+.sk-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:14px}
+@media(min-width:720px){.sk-grid{grid-template-columns:repeat(4,1fr)}}
+.sk-stat{height:88px;border-radius:var(--radius)}
+.sk-panel{height:230px;margin-bottom:14px;border-radius:var(--radius)}
+.sk-panel.short{height:140px}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
