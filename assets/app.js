@@ -269,6 +269,7 @@ const TITLES = {
 async function go(screen) {
   S.screen = screen;
   showErr($('err-app'), '');
+  document.body.classList.remove('has-pickbar');
   $('screen-title').textContent = TITLES[screen] || '';
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.screen === screen));
   const host = $('screen'); host.innerHTML = '<div class="loading"><span class="spin"></span> بحمّل...</div>';
@@ -844,46 +845,496 @@ SCREENS.docs = async (host) => {
   host.appendChild(c);
 };
 
+/* ============ تحديد متعدد لقسم المنهج (تابات → كتب → وثائق) ============
+   التحديد بيتحفظ في PICK، فبيفضل موجود وانت بتتنقل بين الشاشات أو بتفلتر.
+   كل عملية جماعية بتتنفذ عنصر عنصر (runBatch): لو عنصر فشل الباقي بيكمّل،
+   والتقرير في الآخر بيقول إيه اللي نجح وإيه اللي فشل وليه.
+   ==================================================================== */
+const PICK = {
+  tabs: new Set(), books: new Set(), docs: new Set(),
+  label: { tabs: new Map(), books: new Map(), docs: new Map() }
+};
+const CUR = { tabs: new Map(), books: new Map(), docs: new Map() };
+let pickFilter = '';
+
+function pickCount() { return PICK.tabs.size + PICK.books.size + PICK.docs.size; }
+function pluralCount(n, one, few, many) { return n === 1 ? one : (n >= 2 && n <= 10 ? n + ' ' + few : n + ' ' + many); }
+function pickClear() {
+  PICK.tabs.clear(); PICK.books.clear(); PICK.docs.clear();
+  PICK.label = { tabs: new Map(), books: new Map(), docs: new Map() };
+}
+function pickSet(kind, id, on, label) {
+  if (!PICK[kind] || !id) return;
+  if (on) { PICK[kind].add(id); if (label) PICK.label[kind].set(id, label); }
+  else { PICK[kind].delete(id); PICK.label[kind].delete(id); }
+}
+function pickName(kind, id) { return PICK.label[kind].get(id) || id; }
+function pickSummary() {
+  const p = [];
+  if (PICK.tabs.size) p.push(pluralCount(PICK.tabs.size, 'مادة واحدة', 'مواد', 'مادة'));
+  if (PICK.books.size) p.push(pluralCount(PICK.books.size, 'كتاب واحد', 'كتب', 'كتابًا'));
+  if (PICK.docs.size) p.push(pluralCount(PICK.docs.size, 'وثيقة واحدة', 'وثائق', 'وثيقة'));
+  return p.join(' · ');
+}
+
+/* أخطاء السيرفر → كلام مفهوم */
+const ERR_AR = {
+  'not_found': 'مش موجود — يمكن اتحذف قبل كده',
+  'doc_not_found': 'الوثيقة مش موجودة في القاعدة',
+  'tab_not_found': 'المادة مش موجودة',
+  'missing_name': 'الاسم فاضي',
+  'missing_id': 'المعرّف فاضي',
+  'bad_kind': 'نوع العملية مش مدعوم',
+  'bad_level': 'المستوى لازم من ١ لـ١٠',
+  'not_admin': 'مش مسموح — لازم حساب إدارة',
+  'not_signed_in': 'الجلسة خلصت — سجّل دخول تاني',
+  'permission denied': 'مش مسموح بالصلاحية دي',
+  'not_teacher': 'الصلاحية دي للمعلم صاحب الفصل بس',
+  'not_your_class': 'الفصل ده مش بتاعك',
+  'failed to fetch': 'الشبكة قطعت — جرّب تاني'
+};
+function errAr(e) {
+  const raw = String((e && (e.message || e.error_description)) || e || '').trim();
+  if (!raw) return 'فشل';
+  const low = raw.toLowerCase();
+  const key = Object.keys(ERR_AR).find(k => low.indexOf(k) >= 0);
+  if (key) return ERR_AR[key];
+  return raw.length > 90 ? raw.slice(0, 90) + '…' : raw;
+}
+
+/* صندوق تحديد (checkbox) — kind: tabs|books|docs */
+function pickBox(kind, id, on, label, asChip) {
+  const w = el('label', 'pickbox' + (asChip ? ' chip' : ''));
+  const i = el('input');
+  i.type = 'checkbox';
+  i.checked = !!on;
+  i.dataset.pick = kind;
+  i.dataset.id = id;
+  i.dataset.label = label || id;
+  w.appendChild(i);
+  if (asChip) w.appendChild(el('span', 'chiptxt', label || id));
+  return w;
+}
+function syncPickBoxes() {
+  const host = $('screen');
+  if (!host) return;
+  host.querySelectorAll('input[data-pick]').forEach(i => {
+    const set = PICK[i.dataset.pick];
+    i.checked = !!(set && set.has(i.dataset.id));
+    const chip = i.closest('.chip');
+    if (chip) chip.classList.toggle('on', i.checked);
+  });
+}
+
+/* شريط الإجراءات — بيظهر بس لما في حاجة محددة */
+function drawPickBar() {
+  const host = $('screen');
+  let bar = $('pickbar');
+  const n = pickCount();
+  if (!n || !host) {
+    if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+    document.body.classList.remove('has-pickbar');
+    return;
+  }
+  if (!bar) { bar = el('div', 'pickbar on'); bar.id = 'pickbar'; host.appendChild(bar); }
+  bar.innerHTML = '';
+  bar.className = 'pickbar on';
+  document.body.classList.add('has-pickbar');
+  const inner = el('div', 'pickbar-in');
+  const cRow = el('div', 'pickcount');
+  cRow.appendChild(el('span', null, 'محدد'));
+  cRow.appendChild(el('b', null, String(n)));
+  if (pickSummary()) cRow.appendChild(el('span', 'picksum', pickSummary()));
+  inner.appendChild(cRow);
+  const acts = el('div', 'pickacts');
+  acts.appendChild(btn('نشر', 'sec', () => pickPublish(true)));
+  acts.appendChild(btn('إلغاء النشر', 'sec', () => pickPublish(false)));
+  acts.appendChild(btn('نقل لمادة تانية', 'sec', pickMove));
+  acts.appendChild(btn('حذف', 'danger', pickDelete));
+  inner.appendChild(acts);
+  const links = el('div', 'picklinks');
+  links.appendChild(btn('تحديد الكل', 'sec', pickSelectAll));
+  links.appendChild(btn('إلغاء التحديد', 'sec', () => { pickClear(); syncPickBoxes(); drawPickBar(); }));
+  inner.appendChild(links);
+  if (pickFilter.trim()) inner.appendChild(el('div', 'hint', 'الفلتر شغّال — «تحديد الكل» بيحدد المعروض بس.'));
+  bar.appendChild(inner);
+}
+
+function pickSelectAll() {
+  const host = $('screen');
+  if (!host) return;
+  host.querySelectorAll('.tabcard').forEach(cardEl => {
+    if (cardEl.hidden) return;
+    const tIn = cardEl.querySelector('input[data-pick="tabs"]');
+    if (tIn) pickSet('tabs', tIn.dataset.id, true, tIn.dataset.label);
+    cardEl.querySelectorAll('.bookrow').forEach(row => {
+      if (row.hidden) return;
+      const bIn = row.querySelector('input[data-pick="books"]');
+      if (bIn) pickSet('books', bIn.dataset.id, true, bIn.dataset.label);
+      row.querySelectorAll('input[data-pick="docs"]').forEach(dIn => {
+        const chip = dIn.closest('.chip');
+        if (chip && chip.hidden) return;
+        pickSet('docs', dIn.dataset.id, true, dIn.dataset.label);
+      });
+    });
+  });
+  syncPickBoxes();
+  drawPickBar();
+}
+
+/* ---------- بيانات العناصر المحددة (من آخر تحميل للشاشة) ---------- */
+function docRowOf(slug) { const x = CUR.docs.get(slug); return x ? x.row : null; }
+function docRef(d) {
+  if (typeof d === 'string') return { slug: d, title: d, exists: true };
+  return { slug: d.slug || d.doc_id || d.id, title: d.title, exists: d.exists !== false };
+}
+function bookDocsSlugs(b) { return (b.docs || []).map(d => docRef(d).slug).filter(Boolean); }
+
+function pickPublish(on) {
+  const jobs = [];
+  [...PICK.tabs].forEach(id => {
+    const t = CUR.tabs.get(id);
+    if (!t) return;
+    jobs.push({
+      kind: 'tabs', id: id, label: 'مادة · ' + pickName('tabs', id),
+      run: () => rpc('admin_curriculum_tab_save', {
+        p_id: t.id, p_name: t.name, p_sub: t.sub || null, p_icon: t.icon || null,
+        p_sort: num(t.sort), p_active: !!on
+      })
+    });
+  });
+  [...PICK.books].forEach(id => {
+    const rec = CUR.books.get(id);
+    if (!rec) return;
+    const b = rec.b;
+    jobs.push({
+      kind: 'books', id: id, label: 'كتاب · ' + pickName('books', id),
+      run: () => rpc('admin_curriculum_book_save', {
+        p_id: b.id, p_tab: b.tab || rec.tabId, p_name: b.name, p_sub: b.sub || null,
+        p_icon: b.icon || null, p_note: b.note || null, p_is_ref: !!b.is_ref,
+        p_sort: num(b.sort), p_active: !!on, p_docs: bookDocsSlugs(b),
+        p_pdf_url: b.pdf_url || null
+      })
+    });
+  });
+  [...PICK.docs].forEach(slug => {
+    jobs.push({
+      kind: 'docs', id: slug, label: 'وثيقة · ' + pickName('docs', slug),
+      run: async () => {
+        const row = docRowOf(slug);
+        if (!row || !row.id) throw new Error('doc_not_found');
+        await rpc('admin_publish', { p_kind: 'doc', p_id: row.id, p_on: !!on });
+      }
+    });
+  });
+  if (!jobs.length) { toast('مفيش عناصر محددة', true); return; }
+  runBatch(on ? 'نشر المحدد' : 'إلغاء نشر المحدد', jobs);
+}
+
+function pickMove() {
+  const tabs = [...CUR.tabs.values()];
+  const bookIds = [...PICK.books], docSlugs = [...PICK.docs];
+  if (!bookIds.length && !docSlugs.length) {
+    toast('المواد نفسها مش بتتنقل — التابات هي المواد. حدّد كتب أو وثائق.', true);
+    return;
+  }
+  if (!tabs.length) { toast('مفيش مواد تتنقل ليها', true); return; }
+  modal('نقل لمادة تانية', (body) => {
+    const parts = [];
+    if (bookIds.length) parts.push(pluralCount(bookIds.length, 'كتاب واحد', 'كتب', 'كتابًا'));
+    if (docSlugs.length) parts.push(pluralCount(docSlugs.length, 'وثيقة واحدة', 'وثائق', 'وثيقة'));
+    body.appendChild(el('div', 'hint',
+      'هتنقل ' + parts.join(' و') + '. '
+      + 'الكتاب بيغيّر تبويبه (مع الاحتفاظ بوثائقه)، والوثيقة بتغيّر مادتها (docs.subject) لاسم المادة المختارة.'));
+    const sel = select(tabs.map(t => t.id), tabs[0].id, Object.fromEntries(tabs.map(t => [t.id, t.name + (t.sub ? ' — ' + t.sub : '')])));
+    field(body, 'المادة الهدف', sel);
+    const err = el('div', 'err'); err.hidden = true; body.appendChild(err);
+    body.appendChild(btn('انقل', '', async () => {
+      const target = tabs.find(t => t.id === sel.value);
+      if (!target) { showErr(err, 'اختار مادة'); return; }
+      closeModal();
+      const jobs = [];
+      bookIds.forEach(id => {
+        const rec = CUR.books.get(id);
+        if (!rec) return;
+        const b = rec.b;
+        jobs.push({
+          kind: 'books', id: id, label: 'كتاب · ' + pickName('books', id),
+          run: () => rpc('admin_curriculum_book_save', {
+            p_id: b.id, p_tab: target.id, p_name: b.name, p_sub: b.sub || null,
+            p_icon: b.icon || null, p_note: b.note || null, p_is_ref: !!b.is_ref,
+            p_sort: num(b.sort), p_active: b.active !== false, p_docs: bookDocsSlugs(b),
+            p_pdf_url: b.pdf_url || null
+          })
+        });
+      });
+      docSlugs.forEach(slug => {
+        jobs.push({
+          kind: 'docs', id: slug, label: 'وثيقة · ' + pickName('docs', slug),
+          run: async () => {
+            const row = docRowOf(slug);
+            if (!row || !row.id) throw new Error('doc_not_found');
+            await rpc('admin_doc_save', { p_id: row.id, p_subject: target.name });
+          }
+        });
+      });
+      runBatch('نقل لمادة «' + target.name + '»', jobs);
+    }));
+  });
+}
+
+function pickDelete() {
+  const tabIds = [...PICK.tabs], bookIds = [...PICK.books], docSlugs = [...PICK.docs];
+  const total = tabIds.length + bookIds.length + docSlugs.length;
+  if (!total) return;
+  const line = (head, names, tail) => {
+    const li = el('li');
+    li.appendChild(el('b', null, head));
+    li.appendChild(el('span', null, names));
+    li.appendChild(el('span', 'delexp', tail));
+    return li;
+  };
+  const namesOf = (kind, ids) => {
+    const shown = ids.slice(0, 6).map(id => pickName(kind, id));
+    return shown.join('، ') + (ids.length > 6 ? ' وكمان ' + (ids.length - 6) + ' تاني' : '');
+  };
+  modal('تأكيد الحذف', (body) => {
+    body.appendChild(el('div', 'hint', 'راجع الأرقام واللي هيتمسح بالظبط قبل التنفيذ.'));
+    const ul = el('ul', 'delgroup');
+    if (tabIds.length) ul.appendChild(line(pluralCount(tabIds.length, 'مادة واحدة', 'مواد', 'مادة') + ': ', namesOf('tabs', tabIds), 'حذف نهائي — وبيمسح معاها كل كتبها وربط وثائقها. الوثائق نفسها مش بتتمسح.'));
+    if (bookIds.length) ul.appendChild(line(pluralCount(bookIds.length, 'كتاب واحد', 'كتب', 'كتابًا') + ': ', namesOf('books', bookIds), 'حذف نهائي — وربط وثائقه بيتشال. الوثائق نفسها مش بتتمسح.'));
+    if (docSlugs.length) ul.appendChild(line(pluralCount(docSlugs.length, 'وثيقة واحدة', 'وثائق', 'وثيقة') + ': ', namesOf('docs', docSlugs), 'أرشفة مش مسح نهائي — وأسئلتها بتتأرشف معاها.'));
+    body.appendChild(ul);
+    body.appendChild(el('div', 'delwarn', 'الإجمالي: ' + pluralCount(total, 'عنصر واحد', 'عناصر', 'عنصرًا') + '. العملية دي مش هتتراجع من اللوحة.'));
+    const okBox = el('label', 'pickbox');
+    const okIn = el('input'); okIn.type = 'checkbox';
+    okBox.appendChild(okIn);
+    okBox.appendChild(el('span', null, 'راجعت العدد واللي هيتمسح'));
+    body.appendChild(okBox);
+    const del = btn('احذف ' + pluralCount(total, 'عنصر واحد', 'عناصر', 'عنصرًا'), 'danger', async () => {
+      closeModal();
+      const jobs = [];
+      tabIds.forEach(id => jobs.push({
+        kind: 'tabs', id: id, label: 'مادة · ' + pickName('tabs', id),
+        run: () => rpc('admin_curriculum_tab_delete', { p_id: id })
+      }));
+      bookIds.forEach(id => jobs.push({
+        kind: 'books', id: id, label: 'كتاب · ' + pickName('books', id),
+        run: () => rpc('admin_curriculum_book_delete', { p_id: id })
+      }));
+      docSlugs.forEach(slug => jobs.push({
+        kind: 'docs', id: slug, label: 'وثيقة · ' + pickName('docs', slug),
+        run: async () => {
+          const row = docRowOf(slug);
+          if (!row || !row.id) throw new Error('doc_not_found');
+          await rpc('admin_soft_delete', { p_kind: 'doc', p_id: row.id });
+        }
+      }));
+      runBatch('حذف المحدد', jobs);
+    });
+    del.disabled = true;
+    okIn.onchange = () => { del.disabled = !okIn.checked; };
+    body.appendChild(del);
+  });
+}
+
+/* ---------- منفّذ العمليات الجماعية + تقرير ---------- */
+async function runBatch(title, jobs) {
+  if (!jobs.length) return;
+  let ui = null;
+  modal(title, (body) => {
+    body.appendChild(el('div', 'hint', 'بتنفّذ عنصر عنصر. لو عنصر فشل الباقي بيكمّل، والتقرير تحت.'));
+    const list = el('div', 'batchlist');
+    const rows = jobs.map(j => {
+      const row = el('div', 'batchrow');
+      const stat = el('span', 'bstat wait', '•');
+      const name = el('span', 'bname', j.label);
+      const msg = el('span', 'bmsg', '');
+      row.appendChild(stat); row.appendChild(name); row.appendChild(msg);
+      list.appendChild(row);
+      return { stat: stat, msg: msg };
+    });
+    body.appendChild(list);
+    ui = { rows: rows, done: el('div', 'batchdone'), fails: el('div', 'batchfails'), foot: el('div', 'batchfoot') };
+    body.appendChild(ui.done);
+    body.appendChild(ui.fails);
+    body.appendChild(ui.foot);
+  });
+  let ok = 0;
+  const fails = [];
+  for (let i = 0; i < jobs.length; i++) {
+    const j = jobs[i], r = ui.rows[i];
+    r.stat.className = 'bstat run'; r.stat.textContent = '…';
+    try {
+      await j.run();
+      r.stat.className = 'bstat ok'; r.stat.textContent = '✓';
+      ok++;
+      pickSet(j.kind, j.id, false);
+    } catch (e) {
+      const why = errAr(e);
+      r.stat.className = 'bstat bad'; r.stat.textContent = '✕';
+      r.msg.textContent = why;
+      fails.push(j.label + ' — ' + why);
+    }
+  }
+  ui.done.textContent = 'نجح ' + ok + ' من ' + jobs.length + (fails.length ? ' · فشل ' + fails.length : '');
+  ui.done.style.color = fails.length ? 'var(--danger)' : 'var(--ok)';
+  if (fails.length) {
+    ui.fails.appendChild(el('div', 'hint', 'اللي فشل (فضل محدد عشان تعيده):'));
+    const ul = el('ul', 'delgroup');
+    fails.forEach(f => ul.appendChild(el('li', null, f)));
+    ui.fails.appendChild(ul);
+  }
+  ui.foot.appendChild(btn('تمام', '', async () => { closeModal(); await go('books'); }));
+  drawPickBar();
+}
+
 SCREENS.books = async (host) => {
-  const tabs = await rpc('admin_curriculum');
+  const [tabs, allDocs] = await Promise.all([
+    rpc('admin_curriculum'),
+    rpc('admin_docs_list').catch(() => [])
+  ]);
+  const docBySlug = new Map();
+  (allDocs || []).forEach(d => { if (d && d.slug) docBySlug.set(d.slug, d); });
+
+  CUR.tabs.clear(); CUR.books.clear(); CUR.docs.clear();
+  (tabs || []).forEach(t => CUR.tabs.set(t.id, t));
+  (tabs || []).forEach(t => (t.books || []).forEach(b => CUR.books.set(b.id, { b: b, tabId: t.id })));
+  (tabs || []).forEach(t => (t.books || []).forEach(b => (b.docs || []).forEach(d => {
+    const r = docRef(d);
+    if (r.slug) CUR.docs.set(r.slug, { row: docBySlug.get(r.slug) || null, title: r.title || r.slug });
+  })));
+
   host.innerHTML = '';
-  const totalBooks = (tabs || []).reduce((n, t) => n + (t.books || []).length, 0);
-  const totalLinks = (tabs || []).reduce((n, t) => n + (t.books || []).reduce((m, b) => m + (b.docs || []).length, 0), 0);
+  const tabList = tabs || [];
+  const totalBooks = tabList.reduce((n, t) => n + (t.books || []).length, 0);
+  const totalLinks = tabList.reduce((n, t) => n + (t.books || []).reduce((m, b) => m + (b.docs || []).length, 0), 0);
+
   const top = el('div', 'stat-grid');
-  top.appendChild(statBox('تبويبات', (tabs || []).length));
+  top.appendChild(statBox('تبويبات', tabList.length));
   top.appendChild(statBox('كتب', totalBooks));
   top.appendChild(statBox('روابط', totalLinks));
   host.appendChild(top);
-  (tabs || []).forEach(t => {
-    const extra = el('div', 'row');
-    extra.appendChild(pill(String((t.books || []).length) + ' كتاب', t.active ? 'ok' : 'bad'));
-    extra.appendChild(btn('كتاب جديد', '', () => bookForm(null, t)));
-    const c = card(t.name + (t.sub ? ' — ' + t.sub : ''), extra);
-    const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
-    table(box, [
-      { label: 'الكتاب', render: b => b.name },
-      { label: 'الوصف', render: b => b.sub || '—' },
-      { label: 'الوثائق', render: b => {
-          const docs = b.docs || [];
-          if (!docs.length) return '—';
-          const wrap = el('div', 'row');
-          docs.forEach(d => wrap.appendChild(pill(d.title || d.slug, d.exists ? 'ok' : 'bad')));
-          return wrap;
-        } },
-      { label: 'الغلاف', render: b => {
-          if (!b.cover_url) return pill('مفيش', 'warn');
-          const im = el('img');
-          im.src = b.cover_url;
-          im.style.width = '34px'; im.style.height = '46px';
-          im.style.objectFit = 'cover'; im.style.borderRadius = '6px';
-          im.style.border = '1px solid var(--line)';
-          return im;
-        } },
-      { label: 'PDF', render: b => b.pdf_url ? pill('مرفوع', 'ok') : pill('مفيش', 'warn') },
-      { label: 'أوامر', cls: 'acts', render: b => btn('تعديل', 'sec', () => bookForm(b, t)) }
-    ], t.books || [], 'مفيش كتب في التبويب ده.');
-    host.appendChild(c);
+
+  const searchCard = card(null);
+  const q = input('text', pickFilter, 'ابحث في المواد والكتب والوثائق…');
+  q.id = 'pick-search';
+  q.style.width = '100%';
+  searchCard.appendChild(q);
+  searchCard.appendChild(el('div', 'hint', 'التحديد بيتحفظ وانت بتتنقل بين الشاشات وبين الفلاتر.'));
+  host.appendChild(searchCard);
+
+  const emptyEl = el('div', 'muted', '');
+  emptyEl.hidden = true;
+  emptyEl.style.marginTop = '10px';
+
+  tabList.forEach(t => {
+    const cardEl = el('div', 'card tabcard');
+    cardEl.dataset.search = [t.name, t.sub, t.id].filter(Boolean).join(' ').toLowerCase();
+    const head = el('div', 'tabhead');
+    head.appendChild(pickBox('tabs', t.id, PICK.tabs.has(t.id), t.name));
+    const tt = el('div', 'tabtitle');
+    tt.appendChild(el('div', 'bkname', t.name + (t.sub ? ' — ' + t.sub : '')));
+    tt.appendChild(el('div', 'hint', 'مادة · ' + (t.books || []).length + ' كتاب'));
+    head.appendChild(tt);
+    const right = el('div', 'row');
+    right.appendChild(t.active ? pill('منشورة', 'ok') : pill('مش منشورة', 'warn'));
+    right.appendChild(btn('كتاب جديد', '', () => bookForm(null, t)));
+    head.appendChild(right);
+    cardEl.appendChild(head);
+
+    (t.books || []).forEach(b => {
+      const row = el('div', 'bookrow');
+      const docs = b.docs || [];
+      row.dataset.search = [b.name, b.sub, b.note, b.id].filter(Boolean).join(' ').toLowerCase();
+      const bhead = el('div', 'bookhead');
+      bhead.appendChild(pickBox('books', b.id, PICK.books.has(b.id), b.name));
+      const bt = el('div', 'booktitle');
+      bt.appendChild(el('div', 'bkname', b.name || b.id));
+      if (b.sub) bt.appendChild(el('div', 'hint', b.sub));
+      bhead.appendChild(bt);
+      const meta = el('div', 'bookmeta');
+      if (b.cover_url) {
+        const im = el('img', 'bkcover');
+        im.src = b.cover_url;
+        im.alt = '';
+        im.title = 'غلاف الكتاب';
+        meta.appendChild(im);
+      }
+      meta.appendChild(pill(docs.length + ' وثيقة', docs.length ? '' : 'bad'));
+      meta.appendChild(b.active ? pill('منشور', 'ok') : pill('مش منشور', 'warn'));
+      if (b.pdf_url) meta.appendChild(pill('PDF', 'ok'));
+      if (b.is_ref) meta.appendChild(pill('مرجعي', ''));
+      meta.appendChild(btn('تعديل', 'sec', () => bookForm(b, t)));
+      bhead.appendChild(meta);
+      row.appendChild(bhead);
+
+      const chips = el('div', 'docchips');
+      if (!docs.length) chips.appendChild(el('div', 'muted', 'مفيش وثائق مربوطة.'));
+      docs.forEach(d => {
+        const ref = docRef(d);
+        const slug = ref.slug;
+        if (!slug) return;
+        const rowDoc = docBySlug.get(slug);
+        const label = ref.title || (rowDoc && rowDoc.title) || slug;
+        const chip = pickBox('docs', slug, PICK.docs.has(slug), label, true);
+        chip.dataset.search = (label + ' ' + slug).toLowerCase();
+        if (PICK.docs.has(slug)) chip.classList.add('on');
+        if (ref.exists === false || !rowDoc) { chip.classList.add('gone'); chip.title = 'الوثيقة مش موجودة في القاعدة'; }
+        else if (rowDoc.status !== 'published') { chip.classList.add('draft'); chip.title = 'مسودة — مش منشورة'; }
+        chips.appendChild(chip);
+      });
+      row.appendChild(chips);
+      cardEl.appendChild(row);
+    });
+    if (!(t.books || []).length) cardEl.appendChild(el('div', 'muted', 'مفيش كتب في التبويب ده.'));
+    host.appendChild(cardEl);
   });
+
+  host.appendChild(emptyEl);
+
+  function applyPickFilter() {
+    const term = (pickFilter || '').trim().toLowerCase();
+    let shownTabs = 0;
+    host.querySelectorAll('.tabcard').forEach(cardEl => {
+      const tabHit = !term || (cardEl.dataset.search || '').indexOf(term) >= 0;
+      let anyBook = false;
+      cardEl.querySelectorAll('.bookrow').forEach(row => {
+        const bookHit = !term || (row.dataset.search || '').indexOf(term) >= 0;
+        let anyDoc = false;
+        row.querySelectorAll('.chip').forEach(chip => {
+          const show = !term || bookHit || (chip.dataset.search || '').indexOf(term) >= 0;
+          chip.hidden = !show;
+          if (show) anyDoc = true;
+        });
+        const showRow = !term || tabHit || bookHit || anyDoc;
+        row.hidden = !showRow;
+        if (showRow) anyBook = true;
+      });
+      const showCard = !term || tabHit || anyBook;
+      cardEl.hidden = !showCard;
+      if (showCard) shownTabs++;
+    });
+    emptyEl.hidden = !(term && !shownTabs);
+    emptyEl.textContent = 'مفيش نتايج لـ«' + pickFilter.trim() + '».';
+  }
+
+  q.oninput = () => { pickFilter = q.value; applyPickFilter(); drawPickBar(); };
+
+  if (!host._pickBound) {
+    host._pickBound = true;
+    host.addEventListener('change', (e) => {
+      const t = e.target;
+      if (!t || t.type !== 'checkbox' || !t.dataset || !t.dataset.pick) return;
+      pickSet(t.dataset.pick, t.dataset.id, t.checked, t.dataset.label);
+      syncPickBoxes();
+      drawPickBar();
+    });
+  }
+
+  applyPickFilter();
+  syncPickBoxes();
+  drawPickBar();
 };
 
 function fmtSize(n){ return n >= 1048576 ? (n/1048576).toFixed(2)+' ميجا' : Math.round(n/1024)+' كيلو'; }
@@ -1979,6 +2430,8 @@ async function enterApp() {
   const now = Date.now();
   if (uid && uid === _enterUid && now - _enterAt < 5000) return;
   _enterUid = uid; _enterAt = now;
+  if (S.pickUid && S.pickUid !== uid) pickClear();
+  S.pickUid = uid;
   show('view-app');
   try {
     S.who = await rpc('whoami');
@@ -2055,7 +2508,13 @@ $('login-form').addEventListener('submit', async (e) => {
   b.disabled = false; b.textContent = 'دخول';
 });
 
-$('btn-out').onclick = async () => { await S.sb.auth.signOut(); S.session = null; S.screen = null; show('view-login'); };
+$('btn-out').onclick = async () => {
+  await S.sb.auth.signOut();
+  S.session = null; S.screen = null;
+  pickClear();
+  document.body.classList.remove('has-pickbar');
+  show('view-login');
+};
 $('btn-menu').onclick = () => $('sidebar').classList.toggle('open');
 
 /* الإقلاع: نظهر شاشة الدخول فورًا، والزرار مقفول لحد ما المكتبة تجهز */
