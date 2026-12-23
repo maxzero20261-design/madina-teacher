@@ -1796,15 +1796,20 @@ function grantCodeEdit(r, classes) {
       if (!teacherSel.value && !classSel.value) { showErr(err, 'اختار معلم أو فصل — الكود لازم يبقى مربوط بحاجة'); return; }
       save.disabled = true;
       save.textContent = 'بنحفظ...';
+      const noteVal = (noteIn.value || '').trim();
       try {
         await rpc('admin_grant_code_update', {
           p_id: r.id,
           p_amount: amount,
           p_max_uses: maxIn.value ? Number(maxIn.value) : null,
+          p_clear_max_uses: !maxIn.value,
           p_expires_at: expIn.value ? new Date(expIn.value).toISOString() : null,
+          p_clear_expiry: !expIn.value,
           p_teacher_id: teacherSel.value || null,
+          p_clear_teacher: !teacherSel.value,
           p_class_id: classSel.value || null,
-          p_note: (noteIn.value || '').trim() || null,
+          p_clear_class: !classSel.value,
+          p_note: noteVal,
           p_active: activeSel.value === '1'
         });
         closeModal();
