@@ -925,6 +925,7 @@ const ERR_AR = {
   'missing_code': 'اكتب الكود الأول',
   'missing_class': 'اختار الفصل',
   'missing_scope': 'اختار معلم أو فصل — الكود لازم يبقى مربوط بحاجة',
+  'below_used': 'القيمة أو عدد المستخدمين أقل من اللي اتحقق فعلاً — كبّرها أو سيبها زي ما هي',
   'bad_amount': 'القيمة لازم رقم أكبر من صفر',
   'bad_max_uses': 'أقصى عدد استخدامات لازم من ١ لـ١٠٠٠٠٠',
   'bad_expiry': 'تاريخ الانتهاء لازم يكون في المستقبل',
@@ -1714,6 +1715,113 @@ function grantCodeModal(res) {
   });
 }
 
+/* تعديل كود مكافأة موجود — نفس توقيع admin_grant_code_update */
+function grantCodeEdit(r, classes) {
+  modal('تعديل كود ' + (r.code || ''), (body) => {
+    const grid = el('div', 'grid2');
+    body.appendChild(grid);
+    const mk = (label, node) => {
+      const f = el('div', 'field');
+      f.appendChild(el('label', null, label));
+      f.appendChild(node);
+      grid.appendChild(f);
+      return node;
+    };
+
+    const teachers = [];
+    const seenT = {};
+    (classes || []).forEach(c => {
+      if (c.teacher_id && !seenT[c.teacher_id]) { seenT[c.teacher_id] = 1; teachers.push({ id: c.teacher_id, name: c.teacher_name || c.teacher_id }); }
+    });
+    const teacherLabels = { '': 'كل المعلمين' };
+    teachers.forEach(t => { teacherLabels[t.id] = t.name; });
+    const teacherSel = select([''].concat(teachers.map(t => t.id)), r.teacher_id || '', teacherLabels);
+
+    const classSel = el('select');
+    classSel.style.padding = '10px';
+    classSel.style.border = '1px solid var(--line)';
+    classSel.style.borderRadius = '11px';
+    const fillClasses = (keep) => {
+      classSel.innerHTML = '';
+      const tid = teacherSel.value;
+      if (tid) {
+        const any = el('option', null, 'كل فصول المعلم (من غير فصل محدد)');
+        any.value = '';
+        classSel.appendChild(any);
+      }
+      (classes || []).filter(c => !c.archived && (!tid || c.teacher_id === tid)).forEach(c => {
+        const o = el('option', null, (c.class_name || c.name || c.class_id) + (c.teacher_name ? (' — ' + c.teacher_name) : ''));
+        o.value = c.class_id;
+        classSel.appendChild(o);
+      });
+      if (keep) classSel.value = keep;
+      if (!classSel.value && classSel.options.length) classSel.selectedIndex = 0;
+    };
+    fillClasses(r.class_id || '');
+    teacherSel.onchange = () => fillClasses('');
+
+    const amountIn = input('number', r.amount == null ? 1 : r.amount);
+    amountIn.min = '1';
+    const maxIn = input('number', r.max_uses == null ? '' : r.max_uses);
+    maxIn.placeholder = 'سيبه فاضي = غير محدود';
+    const expIn = el('input');
+    expIn.type = 'datetime-local';
+    if (r.expires_at) {
+      const d = new Date(r.expires_at);
+      if (isFinite(d.getTime())) {
+        const p2 = n => String(n).padStart(2, '0');
+        expIn.value = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+      }
+    }
+    const noteIn = input('text', r.note || '');
+    noteIn.placeholder = 'مثال: مكافأة الواجب';
+    const activeSel = select(['1', '0'], r.active ? '1' : '0', { '1': 'شغّال', '0': 'موقوف' });
+
+    mk('المعلم المسؤول (اختياري)', teacherSel);
+    mk('الفصل (اختياري لو اخترت معلم)', classSel);
+    mk('القيمة', amountIn);
+    mk('عدد المستخدمين (اختياري)', maxIn);
+    mk('ينتهي في (اختياري)', expIn);
+    mk('ملاحظة (اختياري)', noteIn);
+    mk('الحالة', activeSel);
+
+    body.appendChild(el('div', 'hint', 'لو الكود اتحقق منه قبل كده، القيمة وعدد المستخدمين ما ينفعش يقلّوا عن المستخدم فعلاً.'));
+
+    const err = el('div', 'err'); err.hidden = true;
+    body.appendChild(err);
+    const save = btn('حفظ التعديل', '', async () => {
+      showErr(err, '');
+      const amount = Number(amountIn.value || 0);
+      if (!amount || amount < 1) { showErr(err, 'القيمة لازم رقم أكبر من صفر'); return; }
+      if (!teacherSel.value && !classSel.value) { showErr(err, 'اختار معلم أو فصل — الكود لازم يبقى مربوط بحاجة'); return; }
+      save.disabled = true;
+      save.textContent = 'بنحفظ...';
+      try {
+        await rpc('admin_grant_code_update', {
+          p_id: r.id,
+          p_amount: amount,
+          p_max_uses: maxIn.value ? Number(maxIn.value) : null,
+          p_expires_at: expIn.value ? new Date(expIn.value).toISOString() : null,
+          p_teacher_id: teacherSel.value || null,
+          p_class_id: classSel.value || null,
+          p_note: (noteIn.value || '').trim() || null,
+          p_active: activeSel.value === '1'
+        });
+        closeModal();
+        toast('اتحفظ التعديل');
+        await go('codes');
+      } catch (e) {
+        showErr(err, notDeployed(e)
+          ? 'التعديل محتاج migration v37 تتنفذ على القاعدة الأول (دالة admin_grant_code_update).'
+          : errAr(e));
+      }
+      save.disabled = false;
+      save.textContent = 'حفظ التعديل';
+    });
+    body.appendChild(save);
+  });
+}
+
 function grantLogModal(title, rows, isAdmin) {
   modal(title, (body) => {
     const box = el('div');
@@ -1915,6 +2023,7 @@ async function grantsScreen(host, isAdmin) {
         } catch (e) { showErr($('err-app'), errAr(e)); }
       }));
       if (isAdmin) {
+        w.appendChild(btn('تعديل', 'sec', () => grantCodeEdit(r, classes)));
         w.appendChild(btn(r.active ? 'إيقاف' : 'تشغيل', 'sec', async () => {
           try {
             await rpc('admin_grant_code_set', { p_id: r.id, p_active: !r.active });
