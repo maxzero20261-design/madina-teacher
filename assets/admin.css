@@ -159,3 +159,50 @@
   /* ---------- شبكة الكروت الثابتة ---------- */
   .stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
   @media(min-width:720px){.stat-grid{grid-template-columns:repeat(4,1fr)}}
+
+  /* ===================== تحديد متعدد في المنهج ===================== */
+  .tabcard[hidden],.bookrow[hidden],.chip[hidden]{display:none!important}
+  .pickbox{display:inline-flex;align-items:center;gap:8px;cursor:pointer;flex:0 0 auto;min-height:34px}
+  .pickbox>input{width:22px;height:22px;min-height:0;margin:0;padding:0;accent-color:#d4af37;cursor:pointer;flex:0 0 auto}
+  .tabhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .tabtitle{flex:1 1 150px;min-width:0}
+  .bkname{font-weight:800;color:#f6e7bb;font-size:15px;line-height:1.35;word-break:break-word}
+  .bookrow{border:1px solid var(--line);border-radius:12px;padding:10px 11px;background:#161310;margin-top:8px}
+  .bookhead{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
+  .booktitle{flex:1 1 160px;min-width:0}
+  .bookmeta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .docchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+  .chip{border:1px solid var(--gold-line);border-radius:999px;padding:6px 11px;background:var(--brand-soft);color:#e9d9ae;font-size:12.5px;font-weight:700}
+  .chip.on{background:#332a17;border-color:#e8c766;color:#f6e7bb}
+  .chip.gone{opacity:.55;text-decoration:line-through}
+  .chip.draft{border-style:dashed;color:#cbb98f}
+  .chip .chiptxt{max-width:205px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pickbar{position:fixed;inset-inline:0;bottom:0;z-index:45;background:linear-gradient(180deg,#221c13,#151210);border-top:1px solid var(--gold-line);box-shadow:0 -14px 34px rgba(0,0,0,.5);padding:9px 12px calc(9px + env(safe-area-inset-bottom))}
+  .pickbar-in{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:7px}
+  .pickcount{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);font-weight:800}
+  .pickcount>b{color:#f6e7bb;font-size:17px}
+  .pickcount .picksum{color:#cbb98f;font-weight:700}
+  .pickacts{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .pickacts::-webkit-scrollbar{display:none}
+  .pickacts .btn{flex:0 0 auto}
+  .picklinks{display:flex;gap:6px;flex-wrap:wrap}
+  body.has-pickbar .main{padding-bottom:215px}
+  @media(min-width:720px){body.has-pickbar .main{padding-bottom:170px}}
+  .batchlist{display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow:auto;margin-top:8px}
+  .batchrow{display:flex;gap:8px;align-items:flex-start;font-size:13px;border:1px solid var(--line);border-radius:10px;padding:7px 9px;background:#141210}
+  .bstat{flex:0 0 18px;font-weight:900;text-align:center}
+  .bstat.ok{color:var(--ok)}.bstat.bad{color:var(--danger)}.bstat.run{color:var(--warn)}.bstat.wait{color:var(--muted)}
+  .bname{flex:1 1 auto;min-width:0;word-break:break-word}
+  .bmsg{flex:0 0 auto;color:#f0a294;font-size:12px;max-width:46%;text-align:left}
+  .batchdone{margin-top:10px;font-weight:800;font-size:14px}
+  .batchfails .delgroup li{border-color:#5a2b23}
+  .batchfoot{margin-top:10px;display:flex;gap:8px}
+  .delgroup{margin:8px 0 0;padding:0;list-style:none}
+  .delgroup li{border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:6px;background:#141210;font-size:13.5px;line-height:1.55}
+  .delgroup li b{color:#f6e7bb;display:block;margin-bottom:2px}
+  .delgroup li .delexp{display:block;color:var(--muted);font-size:12.5px;margin-top:3px}
+  .delwarn{border:1px solid #5a2b23;background:var(--danger-soft);color:#f3b2a5;border-radius:12px;padding:10px 12px;font-size:13px;margin-top:6px;font-weight:700}
+  .tabcard{border-color:rgba(212,175,55,.42)}
+  .tabhead .bkname{font-size:17px}
+  .tabhead{padding-bottom:2px}
+  .bkcover{width:26px;height:35px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:0 0 auto}
