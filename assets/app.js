@@ -367,9 +367,6 @@ SCREENS.plans = async (host) => {
     { label: 'أقصى طلاب', render: r => {
         const i = input('number', r.max_students == null ? '' : r.max_students); i.style.width = '80px'; r._max = i; return i;
       } },
-    { label: 'أقصى فصول', render: r => {
-        const i = input('number', r.max_classes == null ? '' : r.max_classes); i.style.width = '80px'; r._cls = i; return i;
-      } },
     { label: 'الترتيب', render: r => {
         const i = input('number', r.sort); i.style.width = '70px'; r._sort = i; return i;
       } },
@@ -389,7 +386,6 @@ SCREENS.plans = async (host) => {
               p_active: !!r.active,
               p_sort: Number(r._sort.value || 0)
             });
-            await rpc('admin_plan_save_classes', { p_id: r.plan_id, p_max_classes: r._cls.value === '' ? null : Number(r._cls.value) });
             toast('اتحفظت «' + (r._name.value || '').trim() + '»');
             await go('plans');
           } catch (e) { toast(errText(e), true); b.disabled = false; }
@@ -2320,18 +2316,12 @@ async function grantsScreen(host, isAdmin) {
     const fillClasses = () => {
       classSel.innerHTML = '';
       const list = teacherSel.value ? classesOf(teacherSel.value) : liveClasses;
-      if (teacherSel.value) {
-        /* كود مربوط بالمعلم من غير فصل محدد — يشتغل على كل فصوله (v36) */
-        const any = el('option', null, 'كل فصول المعلم (من غير فصل محدد)');
-        any.value = '';
-        classSel.appendChild(any);
-      }
+      /* ملاحظة: مفيش «كل فصول المعلم» — الدالة admin_grant_code_create بترفض class_id فاضي
+         (missing_class)، فالاختيار ده كان بيخلي الإنشاء يفشل دايمًا. الكود لازم يتقفل على فصل. */
       if (!list.length) {
-        if (!teacherSel.value) {
-          const op = el('option', null, 'مفيش فصول في النظام');
-          op.value = '';
-          classSel.appendChild(op);
-        }
+        const op = el('option', null, teacherSel.value ? 'مفيش فصول للمعلم ده' : 'مفيش فصول في النظام');
+        op.value = '';
+        classSel.appendChild(op);
         return;
       }
       list.forEach(c => {
@@ -2360,13 +2350,13 @@ async function grantsScreen(host, isAdmin) {
       grid.appendChild(f);
     };
     mkField('المعلم المسؤول (اختياري)', teacherSel);
-    mkField('الفصل (اختياري لو اخترت معلم)', classSel);
+    mkField('الفصل', classSel);
     mkField('نوع المنحة', kindSel);
     mkField('القيمة', amountIn);
     mkField('عدد المستخدمين (اختياري)', maxIn);
     mkField('ينتهي في (اختياري)', expIn);
     mkField('ملاحظة (اختياري)', noteIn);
-    form.appendChild(el('div', 'hint', 'لو اخترت معلم، الكود بيتقفل على فصوله: سيب الفصل على «كل فصول المعلم» عشان يشتغل في أي فصل ليه، أو حدد فصل واحد. لو سبتها «كل المعلمين»، لازم تختار فصل.'));
+    form.appendChild(el('div', 'hint', 'لو اخترت معلم، قايمة الفصول بتتقلّص على فصوله. لازم تختار فصل — الكود بيتقفل على الفصل اللي تختاره، وكل طالب في الفصل ده يستخدمه مرة واحدة.'));
 
     const err = el('div', 'err'); err.hidden = true;
     form.appendChild(err);
@@ -2377,7 +2367,7 @@ async function grantsScreen(host, isAdmin) {
       try {
         const amount = Number(amountIn.value || 0);
         if (!amount || amount < 1) throw new Error('bad_amount');
-        if (!teacherSel.value && !classSel.value) throw new Error('missing_scope');
+        if (!classSel.value) throw new Error('missing_scope');
         const payload = {
           p_class_id: classSel.value || null,
           p_teacher_id: teacherSel.value || null,
