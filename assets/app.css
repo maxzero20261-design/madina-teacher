@@ -87,3 +87,8 @@
 .sk-panel{height:230px;margin-bottom:14px;border-radius:var(--radius)}
 .sk-panel.short{height:140px}
 @media (prefers-reduced-motion:reduce){.sk{animation:none}}
+
+/* v85 — حلقة تركيز واضحة للكيبورد (كان مفيش :focus خالص) */
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}
+.nav button:focus-visible{outline-offset:-2px}
+.modal :focus-visible{outline-offset:3px}

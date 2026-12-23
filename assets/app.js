@@ -210,7 +210,31 @@ async function apiCall(path, payload) {
 }
 
 /* ------------------------------ نوافذ ------------------------------ */
-function closeModal() { $('modal-root').innerHTML = ''; }
+let __prevFocus = null;
+function closeModal() {
+  const root = $('modal-root');
+  if (!root || !root.innerHTML) return;
+  root.innerHTML = '';
+  try { if (__prevFocus && document.contains(__prevFocus) && __prevFocus.focus) __prevFocus.focus({ preventScroll: true }); } catch (e) {}
+  __prevFocus = null;
+}
+/* a11y: Escape يقفل النافذة، وTab محبوس جواها */
+document.addEventListener('keydown', (e) => {
+  const root = $('modal-root');
+  const box = root && root.querySelector('.modal');
+  if (!box) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
+  if (e.key !== 'Tab') return;
+  const sel = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  const f = Array.prototype.filter.call(box.querySelectorAll(sel), (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+  if (!f.length) { e.preventDefault(); return; }
+  const first = f[0], last = f[f.length - 1], act = document.activeElement;
+  if (e.shiftKey) { if (act === first || !box.contains(act)) { e.preventDefault(); try { last.focus(); } catch (x) {} } }
+  else { if (act === last || !box.contains(act)) { e.preventDefault(); try { first.focus(); } catch (x) {} } }
+}, true);
 function modal(title, buildBody) {
   const root = $('modal-root'); root.innerHTML = '';
   const back = el('div', 'modal-back');
@@ -227,7 +251,22 @@ function modal(title, buildBody) {
   buildBody(body);
   back.appendChild(box);
   back.addEventListener('click', (e) => { if (e.target === back) closeModal(); });
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', title || 'نافذة');
+  if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1');
   root.appendChild(back);
+  __prevFocus = document.activeElement;
+  setTimeout(() => {
+    try {
+      const sel = 'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href]';
+      const f = Array.prototype.filter.call(box.querySelectorAll(sel), (el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
+      (f.length ? f[0] : box).focus({ preventScroll: true });
+    } catch (e) {}
+  }, 0);
   return { body, close: closeModal };
 }
 
@@ -267,6 +306,8 @@ function buildNav() {
   navItems().forEach(([id, label]) => {
     const b = el('button', id === S.screen ? 'on' : '');
     b.dataset.screen = id;
+    if (id === S.screen) b.setAttribute('aria-current', 'page');
+    b.setAttribute('aria-label', label);
     b.appendChild(el('span', 'dot'));
     b.appendChild(el('span', null, label));
     b.onclick = () => { $('sidebar').classList.remove('open'); go(id); };
@@ -3665,7 +3706,12 @@ $('btn-out').onclick = async () => {
   $('nav').innerHTML = '';
   show('view-login');
 };
-$('btn-menu').onclick = () => $('sidebar').classList.toggle('open');
+$('btn-menu').setAttribute('aria-controls', 'sidebar');
+$('btn-menu').setAttribute('aria-expanded', 'false');
+$('btn-menu').onclick = () => {
+  const open = $('sidebar').classList.toggle('open');
+  $('btn-menu').setAttribute('aria-expanded', open ? 'true' : 'false');
+};
 
 /* الإقلاع:
    - فيه جلسة محفوظة؟ نرسم القايمة والهيدر والهيكل العظمي فورًا من آخر دور معروف.
