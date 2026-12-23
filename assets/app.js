@@ -11,12 +11,20 @@ const S = {
   who: null,          // نتيجة whoami
   role: null,         // 'admin' | 'teacher'
   screen: null,
+  goSeq: 0,
   cache: {}
 };
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 
+/* قياسات الإقلاع — بنقيس قبل/بعد من غير ما نلمس الشكل */
+const PERF = { start: Math.round(performance.now()) };
+function mark(name) {
+  try { PERF[name] = Math.round(performance.now()); performance.mark('panel:' + name); } catch (e) {}
+  window.__PERF = PERF;
+}
+mark('module');
 function showErr(node, msg) { if (!node) return; node.textContent = msg || ''; node.hidden = !msg; }
 function errText(e) { return (e && (e.message || e.error_description)) || String(e); }
 
@@ -232,17 +240,21 @@ const ADMIN_NAV = [
   ['settings', 'الإعدادات'],
   ['space', 'المساحة'],
   ['docs', 'المنهج'],
+  ['codes', 'أكواد المنح'],
   ['books', 'الكتب'],
   ['teachers', 'المعلمون'],
   ['schools', 'المدارس'],
   ['stats', 'الإحصائيات'],
   ['monsters', 'الوحوش'],
-  ['farm', 'الأرض والمهام']
+  ['farm', 'الأرض والمهام'],
+  ['notifs', 'الإشعارات']
 ];
 const TEACHER_NAV = [
   ['t-home', 'نظرة عامة'],
   ['t-classes', 'فصولي'],
-  ['t-curriculum', 'المنهج']
+  ['t-codes', 'أكواد المنح'],
+  ['t-curriculum', 'المنهج'],
+  ['t-notifs', 'الإشعارات']
 ];
 
 function navItems() { return S.role === 'admin' ? ADMIN_NAV : TEACHER_NAV; }
@@ -263,24 +275,47 @@ const TITLES = {
   overview: 'نظرة عامة', students: 'الطلاب', classes: 'الفصول', docs: 'المنهج',
   books: 'الكتب', teachers: 'المعلمون', schools: 'المدارس', stats: 'الإحصائيات',
   monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات', 'settings': 'الإعدادات', 'space': 'المساحة',
-  't-curriculum': 'المنهج'
+  codes: 'أكواد المنح', 't-codes': 'أكواد المنح',
+  't-curriculum': 'المنهج',
+  notifs: 'الإشعارات', 't-notifs': 'الإشعارات'
 };
+
+/* هيكل عظمي بدل الفراغ: بياخد شكل الشاشة (بطاقات إحصاء + بانل) بنفس التصميم */
+function skeleton(host) {
+  if (!host) return;
+  host.innerHTML = '';
+  const g = el('div', 'sk-grid');
+  for (let i = 0; i < 4; i++) g.appendChild(el('div', 'sk sk-stat'));
+  host.appendChild(g);
+  host.appendChild(el('div', 'sk sk-panel'));
+  host.appendChild(el('div', 'sk sk-panel short'));
+}
 
 async function go(screen) {
   S.screen = screen;
+  const seq = ++S.goSeq;
   showErr($('err-app'), '');
   document.body.classList.remove('has-pickbar');
   $('screen-title').textContent = TITLES[screen] || '';
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.screen === screen));
-  const host = $('screen'); host.innerHTML = '<div class="loading"><span class="spin"></span> بحمّل...</div>';
+  const host = $('screen');
+  host.innerHTML = '';
+  const box = el('div');
+  host.appendChild(box);
+  skeleton(box);
   try {
     const fn = SCREENS[screen];
     if (!fn) throw new Error('screen_not_found');
-    await fn(host);
+    await fn(box);
   } catch (e) {
-    host.innerHTML = '';
+    if (seq !== S.goSeq) return;
+    box.innerHTML = '';
     showErr($('err-app'), errText(e));
+    return;
   }
+  if (seq !== S.goSeq) return;
+  mark('data:' + screen);
+  bellRefresh();
 }
 
 /* ============================== شاشات الأدمن ============================== */
@@ -879,6 +914,20 @@ function pickSummary() {
 
 /* أخطاء السيرفر → كلام مفهوم */
 const ERR_AR = {
+  'student_code_here': 'ده كود دخول طالب، مش كود مكافأة. الدخول بكودك من شاشة الدخول، وكود المكافأة بيبدأ بـGOLD- أو XP-',
+  'code_not_found': 'الكود مش موجود — راجع الحروف',
+  'code_inactive': 'الكود مش شغّال',
+  'code_expired': 'الكود انتهت مدته',
+  'code_used_up': 'الكود خلص — وصل لآخر عدد استخدامات',
+  'already_used': 'الطالب ده استخدم الكود قبل كده',
+  'not_your_class': 'الكود مش لطالب من فصل المعلم صاحبه',
+  'student_inactive': 'حساب الطالب مش مفعّل',
+  'missing_code': 'اكتب الكود الأول',
+  'missing_class': 'اختار الفصل',
+  'bad_amount': 'القيمة لازم رقم أكبر من صفر',
+  'bad_max_uses': 'أقصى عدد استخدامات لازم من ١ لـ١٠٠٠٠٠',
+  'bad_expiry': 'تاريخ الانتهاء لازم يكون في المستقبل',
+  'class_not_found': 'الفصل مش موجود',
   'not_found': 'مش موجود — يمكن اتحذف قبل كده',
   'doc_not_found': 'الوثيقة مش موجودة في القاعدة',
   'tab_not_found': 'المادة مش موجودة',
@@ -1602,9 +1651,479 @@ async function bookForm(b, tab) {
   });
 }
 
+/* ===================== أكواد المنح والمكافآت =====================
+   الإدارة هي اللي بتصمم الكود وتمنحه لمعلم على فصل معيّن.
+   المعلم: بيستلم أكواده، يوزّعها، ويشوف السجل — قراءة فقط، ممنوع يعمل أكواد.
+   الطالب: بيستبدل الكود، والتحقق كله على السيرفر.
+   ================================================================ */
+function grantKindName(k) { return k === 'gold' ? 'ذهب' : (k === 'xp' ? 'نقاط خبرة' : (k || '—')); }
+function grantKindPill(k) { return pill(grantKindName(k), k === 'gold' ? 'warn' : 'ok'); }
+function grantAmountText(r) { return '+' + num(r.amount) + ' ' + (r.kind === 'gold' ? 'ذهب' : 'XP'); }
+function grantUsesText(r) {
+  const used = num(r.uses);
+  if (r.max_uses == null) return used + ' / غير محدود';
+  return used + ' / ' + num(r.max_uses);
+}
+function grantState(r) {
+  if (!r.active) return pill('موقوف', 'bad');
+  if (r.expires_at && new Date(r.expires_at).getTime() <= Date.now()) return pill('منتهي', 'warn');
+  if (r.max_uses != null && num(r.uses) >= num(r.max_uses)) return pill('خلص', 'warn');
+  return pill('شغّال', 'ok');
+}
+function grantExpiryText(v) { return v ? fmtDate(v) : '—'; }
+async function copyText(t) {
+  const s = String(t || '');
+  if (!s) return;
+  try { await navigator.clipboard.writeText(s); toast('اتنسخ: ' + s); }
+  catch (e) {
+    const ta = el('textarea'); ta.value = s; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('اتنسخ: ' + s); } catch (e2) { toast('انسخه بإيدك: ' + s, true); }
+    document.body.removeChild(ta);
+  }
+}
+
+function grantCodeModal(res) {
+  modal('كود المكافأة جاهز', (body) => {
+    body.appendChild(el('div', 'hint', 'ده كود مكافأة — مش كود دخول الطالب. ابعته للمعلم أو وزّعه على الطلاب، وشغّال على فصل واحد بس.'));
+    const box = el('div', 'codebox');
+    box.appendChild(el('div', 'mono codetext', res.code));
+    body.appendChild(box);
+    const meta = el('div', 'row');
+    meta.style.marginTop = '10px';
+    meta.appendChild(grantKindPill(res.kind));
+    meta.appendChild(pill(grantAmountText(res)));
+    if (res.max_uses != null) meta.appendChild(pill('لحد ' + res.max_uses + ' طالب'));
+    else meta.appendChild(pill('من غير حد'));
+    if (res.expires_at) meta.appendChild(pill('ينتهي ' + fmtDate(res.expires_at)));
+    body.appendChild(meta);
+    const row = el('div', 'row');
+    row.style.marginTop = '14px';
+    row.appendChild(btn('انسخ الكود', '', () => copyText(res.code)));
+    row.appendChild(btn('تمام', 'sec', () => { closeModal(); go('codes'); }));
+    body.appendChild(row);
+  });
+}
+
+function grantLogModal(title, rows, isAdmin) {
+  modal(title, (body) => {
+    const box = el('div');
+    body.appendChild(box);
+    const cols = [
+      { label: 'الطالب', render: r => r.student_name || '—' },
+      { label: 'الكود', cls: 'mono', render: r => r.code },
+      { label: 'اللي خده', render: r => grantAmountText(r) }
+    ];
+    if (isAdmin) cols.push({ label: 'المعلم', render: r => r.teacher_name || '—' });
+    cols.push({ label: 'إمتى', render: r => fmtDate(r.at) });
+    table(box, cols, rows || [], 'مفيش استخدامات للكود ده لسه.');
+  });
+}
+
+async function grantsScreen(host, isAdmin) {
+  let codes = [], log = [], classes = [];
+  try {
+    if (isAdmin) {
+      [classes, codes, log] = await Promise.all([
+        rpc('admin_grant_classes'), rpc('admin_grant_codes_list'), rpc('admin_grant_redemptions')
+      ]);
+    } else {
+      [codes, log] = await Promise.all([rpc('teacher_grant_codes'), rpc('teacher_grant_redemptions')]);
+    }
+  } catch (e) {
+    host.innerHTML = '';
+    const c = card('أكواد المنح');
+    c.appendChild(el('div', 'err', 'الميزة دي محتاجة migration_v33_grant_codes.sql يتنفذ على القاعدة الأول.'));
+    c.appendChild(el('div', 'hint', 'بعد التنفيذ، الشاشة دي هتشتغل عادي من غير أي تعديل.'));
+    host.appendChild(c);
+    return;
+  }
+
+  host.innerHTML = '';
+  const openCodes = (codes || []).filter(r => r.active
+    && !(r.expires_at && new Date(r.expires_at).getTime() <= Date.now())
+    && (r.max_uses == null || num(r.uses) < num(r.max_uses)));
+  const totalUses = (codes || []).reduce((n, r) => n + num(r.uses), 0);
+  const top = el('div', 'stat-grid');
+  top.appendChild(statBox('أكواد', (codes || []).length));
+  top.appendChild(statBox('شغّالة', openCodes.length));
+  top.appendChild(statBox('استخدامات', totalUses));
+  top.appendChild(statBox('طلبة استخدموا', new Set((log || []).map(r => r.student_name)).size));
+  host.appendChild(top);
+
+  /* ---------- فورم الإنشاء: للإدارة بس ---------- */
+  if (isAdmin) {
+    const form = card('كود مكافأة جديد');
+    const grid = el('div', 'grid2');
+    form.appendChild(grid);
+
+    const teachers = [];
+    const seenT = {};
+    (classes || []).forEach(c => {
+      if (c.teacher_id && !seenT[c.teacher_id]) { seenT[c.teacher_id] = 1; teachers.push({ id: c.teacher_id, name: c.teacher_name || c.teacher_id }); }
+    });
+    const classesOf = (tid) => (classes || []).filter(c => c.teacher_id === tid && !c.archived);
+
+    const teacherSel = select(teachers.map(t => t.id), teachers.length ? teachers[0].id : '',
+      Object.fromEntries(teachers.map(t => [t.id, t.name])));
+    const classSel = el('select');
+    classSel.style.padding = '10px';
+    classSel.style.border = '1px solid var(--line)';
+    classSel.style.borderRadius = '11px';
+    const fillClasses = () => {
+      classSel.innerHTML = '';
+      const list = classesOf(teacherSel.value);
+      if (!list.length) {
+        const op = el('option', null, 'مفيش فصول للمعلم ده');
+        op.value = '';
+        classSel.appendChild(op);
+        return;
+      }
+      list.forEach(c => {
+        const op = el('option', null, c.class_name || c.name || c.class_id);
+        op.value = c.class_id;
+        classSel.appendChild(op);
+      });
+    };
+    teacherSel.onchange = fillClasses;
+    fillClasses();
+
+    const kindSel = select(['gold', 'xp'], 'gold', { gold: 'ذهب', xp: 'نقاط خبرة (XP)' });
+    const amountIn = input('number', 10);
+    amountIn.min = '1';
+    const maxIn = input('number', '');
+    maxIn.placeholder = 'سيبه فاضي = غير محدود';
+    const expIn = el('input');
+    expIn.type = 'datetime-local';
+    const noteIn = input('text', '');
+    noteIn.placeholder = 'مثال: مكافأة الواجب';
+
+    const mkField = (label, node) => {
+      const f = el('div', 'field');
+      f.appendChild(el('label', null, label));
+      f.appendChild(node);
+      grid.appendChild(f);
+    };
+    mkField('المعلم', teacherSel);
+    mkField('الفصل', classSel);
+    mkField('نوع المنحة', kindSel);
+    mkField('القيمة', amountIn);
+    mkField('أقصى عدد طلاب', maxIn);
+    mkField('ينتهي في (اختياري)', expIn);
+    mkField('ملاحظة (اختياري)', noteIn);
+
+    const err = el('div', 'err'); err.hidden = true;
+    form.appendChild(err);
+    const actions = el('div', 'row');
+    const makeBtn = btn('اعمل الكود', '', async () => {
+      showErr(err, '');
+      makeBtn.disabled = true;
+      try {
+        const amount = Number(amountIn.value || 0);
+        if (!amount || amount < 1) throw new Error('bad_amount');
+        if (!classSel.value) throw new Error('missing_class');
+        const res = await rpc('admin_grant_code_create', {
+          p_class_id: classSel.value,
+          p_teacher_id: teacherSel.value || null,
+          p_kind: kindSel.value,
+          p_amount: amount,
+          p_max_uses: maxIn.value ? Number(maxIn.value) : null,
+          p_expires_at: expIn.value ? new Date(expIn.value).toISOString() : null,
+          p_note: (noteIn.value || '').trim() || null
+        });
+        grantCodeModal(res);
+      } catch (e) {
+        showErr(err, errAr(e));
+      }
+      makeBtn.disabled = false;
+    });
+    actions.appendChild(makeBtn);
+    if (!(classes || []).length) {
+      makeBtn.disabled = true;
+      actions.appendChild(el('span', 'sub', 'مفيش فصول في النظام لسه.'));
+    }
+    form.appendChild(actions);
+    form.appendChild(el('div', 'warnbox', 'كود المكافأة حاجة، وكود دخول الطالب حاجة تانية. الكود اللي بيتعمل هنا بيبدأ بـGOLD- أو XP-، وبيشتغل لطلاب الفصل ده بس، وكل طالب يستخدمه مرة واحدة. كود الطالب بيدخل بيه اللعبة من شاشة الدخول — مش بيستبدله بمكافأة.'));
+    host.appendChild(form);
+  } else {
+    const info = card('أكوادك');
+    info.appendChild(el('div', 'hint', 'دي أكواد المكافآت اللي الإدارة عملتها لك على فصولك. انسخ الكود ووزّعه على طلابك. مفيش إنشاء أكواد من هنا — الإدارة هي اللي بتصمّمها.'));
+    info.appendChild(el('div', 'warnbox', 'كود المكافأة حاجة، وكود دخول الطالب حاجة تانية. كود المكافأة بيبدأ بـGOLD- أو XP-، وبيشتغل لطلاب فصلك بس، وكل طالب يستخدمه مرة واحدة.'));
+    host.appendChild(info);
+  }
+
+  /* ---------- قايمة الأكواد ---------- */
+  const head = el('div', 'row');
+  head.appendChild(btn('تحديث', 'sec', () => go(isAdmin ? 'codes' : 't-codes')));
+  const listCard = card(isAdmin ? 'أكواد المكافآت' : 'الأكواد الممنوحة لك', head);
+  const box = el('div'); box.style.marginTop = '6px'; listCard.appendChild(box);
+  const cols = [
+    { label: 'الكود', cls: 'mono', render: r => {
+        const w = el('div', 'row');
+        w.appendChild(el('span', 'mono', r.code));
+        w.appendChild(btn('نسخ', 'sec', () => copyText(r.code)));
+        return w;
+      } },
+    { label: 'المنحة', render: r => grantKindPill(r.kind) },
+    { label: 'القيمة', render: r => grantAmountText(r) },
+    { label: 'الفصل', render: r => r.class_name || '—' }
+  ];
+  if (isAdmin) cols.push({ label: 'المعلم', render: r => r.teacher_name || '—' });
+  cols.push({ label: 'الاستخدام', render: r => grantUsesText(r) });
+  cols.push({ label: 'ينتهي', render: r => grantExpiryText(r.expires_at) });
+  cols.push({ label: 'الحالة', render: r => grantState(r) });
+  cols.push({ label: 'أوامر', cls: 'acts', render: r => {
+      const w = el('div', 'acts');
+      w.appendChild(btn('السجل', 'sec', async () => {
+        try {
+          const rows = isAdmin
+            ? await rpc('admin_grant_redemptions', { p_code_id: r.id })
+            : await rpc('teacher_grant_redemptions', { p_code_id: r.id });
+          grantLogModal('سجل كود المكافأة ' + r.code, rows, isAdmin);
+        } catch (e) { showErr($('err-app'), errAr(e)); }
+      }));
+      if (isAdmin) {
+        w.appendChild(btn(r.active ? 'إيقاف' : 'تشغيل', 'sec', async () => {
+          try {
+            await rpc('admin_grant_code_set', { p_id: r.id, p_active: !r.active });
+            toast(r.active ? 'اتوقف' : 'اتشغّل');
+            await go('codes');
+          } catch (e) { showErr($('err-app'), errAr(e)); }
+        }));
+      }
+      return w;
+    } });
+  table(box, cols, codes || [], isAdmin ? 'مفيش أكواد لسه — اعمل أول كود من الفورم فوق.' : 'مفيش أكواد جاتلك من الإدارة لسه.');
+  host.appendChild(listCard);
+
+  /* ---------- آخر الاستخدامات ---------- */
+  const logCard = card('آخر الاستخدامات (مين استبدل إيه)');
+  const logBox = el('div'); logBox.style.marginTop = '6px'; logCard.appendChild(logBox);
+  const logCols = [
+    { label: 'الطالب', render: r => r.student_name || '—' },
+    { label: 'الكود', cls: 'mono', render: r => r.code },
+    { label: 'اللي خده', render: r => grantAmountText(r) },
+    { label: 'الفصل', render: r => r.class_name || '—' }
+  ];
+  if (isAdmin) logCols.push({ label: 'المعلم', render: r => r.teacher_name || '—' });
+  logCols.push({ label: 'إمتى', render: r => fmtDate(r.at) });
+  table(logBox, logCols, (log || []).slice(0, 40), 'مفيش استخدامات لسه.');
+  host.appendChild(logCard);
+}
+
+SCREENS.codes = async (host) => { await grantsScreen(host, true); };
+SCREENS['t-codes'] = async (host) => { await grantsScreen(host, false); };
+
+/* ============================== الإشعارات ============================== */
+/* السيرفر بيرجّع إشعارات القارئ بس (إدارة أو معلم) — الواجهة بتعرض اللي وصلها. */
+const NOTIF_SVG = {
+  bell: '<path d="M12 3.2a5 5 0 0 0-5 5v3.1c0 .8-.3 1.6-.9 2.2L5 15.1h14l-1.1-1.6a3.4 3.4 0 0 1-.9-2.2V8.2a5 5 0 0 0-5-5Z"/><path d="M10 18.2a2 2 0 0 0 4 0"/>',
+  user: '<circle cx="12" cy="8" r="3.1"/><path d="M5.6 19.8c.6-3.2 3.2-5.1 6.4-5.1s5.8 1.9 6.4 5.1"/>',
+  ticket: '<path d="M4 8.6A2.6 2.6 0 0 1 6.6 6h10.8A2.6 2.6 0 0 1 20 8.6v.9a2.5 2.5 0 0 0 0 5v.9A2.6 2.6 0 0 1 17.4 18H6.6A2.6 2.6 0 0 1 4 15.4v-.9a2.5 2.5 0 0 0 0-5v-.9Z"/><path d="M12 9.6v4.8"/>',
+  inbox: '<path d="M4 13.2h4l1.5 2.4h5l1.5-2.4h4"/><path d="M5.6 5.6h12.8L20 13.2V18a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 18v-4.8l1.6-7.6Z"/>',
+  school: '<path d="M3.6 10.4 12 5.8l8.4 4.6"/><path d="M6 11.4V19h12v-7.6"/><path d="M10 19v-4.2h4V19"/>'
+};
+const NOTIF_ICON = {
+  student_joined: 'user', student_left: 'user',
+  code_received: 'ticket', code_redeemed: 'ticket', code_used_up: 'ticket',
+  code_expiring: 'ticket', code_expired: 'ticket', code_created: 'ticket',
+  teacher_new: 'user', class_new: 'school', plan_request: 'inbox'
+};
+function svgIcon(name, size) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('width', size || 17);
+  s.setAttribute('height', size || 17);
+  s.setAttribute('fill', 'none');
+  s.setAttribute('stroke', 'currentColor');
+  s.setAttribute('stroke-width', '1.7');
+  s.setAttribute('stroke-linecap', 'round');
+  s.setAttribute('stroke-linejoin', 'round');
+  s.innerHTML = NOTIF_SVG[name] || NOTIF_SVG.ticket;
+  return s;
+}
+
+function arCount(n, one, two, few, many) {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  if (n >= 3 && n <= 10) return few.replace('{}', n);
+  return many.replace('{}', n);
+}
+function fmtAgo(v) {
+  if (!v) return '';
+  const t = new Date(v).getTime();
+  if (!isFinite(t)) return '';
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 1) return 'دلوقتي';
+  if (m < 60) return arCount(m, 'من دقيقة', 'من دقيقتين', 'من {} دقايق', 'من {} دقيقة');
+  const h = Math.round(m / 60);
+  if (h < 24) return arCount(h, 'من ساعة', 'من ساعتين', 'من {} ساعات', 'من {} ساعة');
+  const d = Math.round(h / 24);
+  if (d === 1) return 'امبارح';
+  if (d < 30) return arCount(d, 'من يوم', 'من يومين', 'من {} أيام', 'من {} يوم');
+  return fmtDay(v);
+}
+
+function notifWhere(n) {
+  const admin = S.role === 'admin';
+  if (n.ref_kind === 'code') return admin ? 'codes' : 't-codes';
+  if (n.ref_kind === 'student') return admin ? 'students' : 't-classes';
+  if (n.ref_kind === 'class') return admin ? 'classes' : 't-classes';
+  if (n.ref_kind === 'teacher') return admin ? 'teachers' : 't-home';
+  if (n.ref_kind === 'plan') return admin ? 'plans' : 'settings';
+  return null;
+}
+
+async function bellRefresh() {
+  const dot = $('bell-dot'), b = $('btn-bell');
+  if (!dot || !S.role) return;
+  try {
+    const n = num(await rpc('notif_unread'));
+    dot.textContent = n > 9 ? '+9' : String(n);
+    dot.hidden = !n;
+    if (b) b.classList.toggle('on', n > 0);
+  } catch (e) {
+    dot.hidden = true;
+    if (b) b.classList.remove('on');
+  }
+}
+
+function notifRow(n) {
+  const row = el('button', 'notif-row' + (n.is_read ? '' : ' unread'));
+  row.type = 'button';
+  const ico = el('span', 'notif-ico');
+  ico.appendChild(svgIcon(NOTIF_ICON[n.kind] || 'ticket', 16));
+  row.appendChild(ico);
+  const mid = el('div', 'notif-mid');
+  mid.appendChild(el('div', 'notif-title', n.title));
+  if (n.body) mid.appendChild(el('div', 'notif-body', n.body));
+  mid.appendChild(el('div', 'notif-time', fmtAgo(n.at)));
+  row.appendChild(mid);
+  if (!n.is_read) row.appendChild(el('span', 'notif-new'));
+  row.onclick = async () => {
+    try { await rpc('notif_read', { p_id: n.id }); } catch (e) {}
+    const where = notifWhere(n);
+    closeNotifPop();
+    bellRefresh();
+    if (where) await go(where);
+    else if (S.screen === 'notifs' || S.screen === 't-notifs') await go(S.screen);
+  };
+  return row;
+}
+
+function closeNotifPop() {
+  const pop = $('notif-pop');
+  if (pop) { pop.hidden = true; pop.innerHTML = ''; }
+  document.removeEventListener('click', notifOutside, true);
+}
+function notifOutside(e) {
+  const pop = $('notif-pop');
+  if (!pop || pop.hidden) return;
+  if (pop.contains(e.target)) return;
+  if (e.target && e.target.closest && e.target.closest('#btn-bell')) return;
+  closeNotifPop();
+}
+
+async function bellOpen() {
+  const pop = $('notif-pop');
+  if (!pop) return;
+  if (!pop.hidden) { closeNotifPop(); return; }
+  pop.hidden = false;
+  pop.innerHTML = '<div class="notif-empty"><span class="spin"></span> بحمّل...</div>';
+  document.addEventListener('click', notifOutside, true);
+
+  let rows = [];
+  try { rows = (await rpc('notif_list', { p_limit: 8 })) || []; }
+  catch (e) {
+    pop.innerHTML = '';
+    pop.appendChild(el('div', 'notif-empty', 'الإشعارات محتاجة migration_v34_notifications.sql يتنفذ على القاعدة.'));
+    return;
+  }
+
+  pop.innerHTML = '';
+  const head = el('div', 'notif-head');
+  head.appendChild(el('b', null, 'الإشعارات'));
+  const markAll = el('button', 'notif-mini', 'تحديد الكل كمقروء');
+  markAll.onclick = async (ev) => {
+    ev.stopPropagation();
+    try { await rpc('notif_read'); } catch (e) {}
+    await bellRefresh();
+    closeNotifPop();
+    await bellOpen();
+  };
+  head.appendChild(markAll);
+  pop.appendChild(head);
+
+  const list = el('div', 'notif-list');
+  if (!rows.length) list.appendChild(el('div', 'notif-empty', 'مفيش إشعارات لسه.'));
+  rows.forEach(n => list.appendChild(notifRow(n)));
+  pop.appendChild(list);
+
+  const foot = el('button', 'notif-more', 'عرض كل الإشعارات');
+  foot.onclick = async (ev) => {
+    ev.stopPropagation();
+    closeNotifPop();
+    await go(S.role === 'admin' ? 'notifs' : 't-notifs');
+  };
+  pop.appendChild(foot);
+}
+
+async function notifScreen(host) {
+  let rows = [];
+  try { rows = (await rpc('notif_list', { p_limit: 100 })) || []; }
+  catch (e) {
+    host.innerHTML = '';
+    const c = card('الإشعارات');
+    c.appendChild(el('div', 'err', 'الميزة دي محتاجة migration_v34_notifications.sql يتنفذ على القاعدة الأول.'));
+    c.appendChild(el('div', 'hint', 'بعد التنفيذ، الشاشة دي هتشتغل عادي من غير أي تعديل.'));
+    host.appendChild(c);
+    return;
+  }
+
+  host.innerHTML = '';
+  const unread = rows.filter(r => !r.is_read).length;
+  const since = (h) => rows.filter(r => (Date.now() - new Date(r.at).getTime()) <= h * 3600000).length;
+  const top = el('div', 'stat-grid');
+  top.appendChild(statBox('إشعارات', rows.length));
+  top.appendChild(statBox('غير مقروء', unread));
+  top.appendChild(statBox('آخر ٢٤ ساعة', since(24)));
+  top.appendChild(statBox('آخر ٧ أيام', since(24 * 7)));
+  host.appendChild(top);
+
+  const head = el('div', 'notif-actions');
+  const all = btn('تحديد الكل', 'sec', async () => {
+    try { await rpc('notif_read'); } catch (e) {}
+    await bellRefresh();
+    await go(S.screen);
+  });
+  all.disabled = !unread;
+  head.appendChild(all);
+  head.appendChild(btn('تحديث', 'sec', () => go(S.screen)));
+
+  const c = card('الإشعارات', head);
+  const list = el('div', 'notif-list wide');
+  if (!rows.length) list.appendChild(el('div', 'notif-empty', 'مفيش إشعارات لسه — أول ما يحصل حاجة في فصولك هتلاقيها هنا.'));
+  rows.forEach(n => list.appendChild(notifRow(n)));
+  c.appendChild(list);
+  host.appendChild(c);
+}
+
+SCREENS.notifs = async (host) => { await notifScreen(host); };
+SCREENS['t-notifs'] = async (host) => { await notifScreen(host); };
+
+/* الجرس نفسه: الأيقونة SVG (مش إيموجي — مش كل الأجهزة بتعرضه) */
+(function wireBell() {
+  const b = $('btn-bell');
+  if (!b) return;
+  const slot = b.querySelector('.bell-ico');
+  if (slot && !slot.firstChild) slot.appendChild(svgIcon('bell', 19));
+  b.onclick = (e) => { e.stopPropagation(); bellOpen(); };
+})();
+
+
+
 SCREENS.teachers = async (host) => {
-  const rows = await rpc('admin_teachers_list');
-  const schools = await rpc('admin_schools_list');
+  const [rows, schools] = await Promise.all([rpc('admin_teachers_list'), rpc('admin_schools_list')]);
   host.innerHTML = '';
 
   const head = el('div', 'row');
@@ -1869,8 +2388,9 @@ async function studentsCard(host) {
 }
 SCREENS['t-home'] = async (host) => {
   host.innerHTML = '';
+  const clsP = rpc('list_classes');
   const my = await studentsCard(host);
-  const cls = await rpc('list_classes');
+  const cls = await clsP;
   const grid = el('div', 'stat-grid');
   grid.appendChild(statBox('فصولي', (cls || []).length));
   grid.appendChild(statBox('طلابي', num(my && my.students)));
@@ -1879,10 +2399,12 @@ SCREENS['t-home'] = async (host) => {
 };
 
 SCREENS['t-classes'] = async (host) => {
-  const rows = await rpc('list_classes');
-  try { S.me = await rpc('teacher_me'); } catch (e) { S.me = null; }
-  let plan = null;
-  try { plan = await rpc('teacher_my_plan'); } catch (e) { plan = null; }
+  const [rows, me, plan] = await Promise.all([
+    rpc('list_classes'),
+    rpc('teacher_me').catch(() => null),
+    rpc('teacher_my_plan').catch(() => null)
+  ]);
+  S.me = me;
   const classLimit = (plan && plan.plan && typeof plan.plan.max_classes === 'number') ? plan.plan.max_classes : null;
   const atLimit = classLimit !== null && (rows || []).length >= classLimit;
   const codeMap = {};
@@ -2411,8 +2933,38 @@ function printCards(opts) {
 }
 
 /* ============================== الإقلاع ============================== */
+/* الشكل بيظهر فورًا: القايمة والهيدر من HTML، والدور من آخر دخول متخزن محليًا.
+   اللي بيتأكد من السيرفر هو whoami بعد كده — ولو الدور اتغير بنعيد بناء القايمة. */
+const CACHE_KEY = 'madina_panel_me';
+
 function show(view) {
-  ['view-login', 'view-app'].forEach(v => { $(v).hidden = v !== view; });
+  ['view-boot', 'view-login', 'view-app'].forEach(v => { const n = $(v); if (n) n.hidden = v !== view; });
+}
+
+function readMe() {
+  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) { return null; }
+}
+function writeMe(v) { try { localStorage.setItem(CACHE_KEY, JSON.stringify(v || {})); } catch (e) {} }
+function hasStoredSession() {
+  try { return Object.keys(localStorage).some(k => k.indexOf('-auth-token') >= 0); } catch (e) { return false; }
+}
+function roleBadge() {
+  return S.role === 'admin' ? 'إدارة' : ('معلم · ' + ((S.who && S.who.teacher_uid) || '—'));
+}
+
+/* بيرسم القايمة والهيدر والهيكل العظمي من غير أي بيانات */
+function paintShell(role, email) {
+  S.role = role;
+  $('role-badge').textContent = role === 'admin' ? 'إدارة' : 'معلم';
+  $('who').textContent = email || '';
+  const first = role === 'admin' ? 'overview' : 't-home';
+  if (!S.screen || !navItems().some(([id]) => id === S.screen)) S.screen = first;
+  buildNav();
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.screen === S.screen));
+  $('screen-title').textContent = TITLES[S.screen] || '';
+  skeleton($('screen'));
+  show('view-app');
+  mark('shell');
 }
 
 async function initSupabase() {
@@ -2432,19 +2984,40 @@ async function enterApp() {
   _enterUid = uid; _enterAt = now;
   if (S.pickUid && S.pickUid !== uid) pickClear();
   S.pickUid = uid;
-  show('view-app');
+
+  const me = readMe();
+  if (!S.role && me && me.role) paintShell(me.role, me.email);
+  if (S.role) { show('view-app'); if (!$('screen').firstChild) skeleton($('screen')); }
+  else { show('view-boot'); }
+
+  /* البيانات بتبدأ في نفس وقت whoami — مش بعدها */
+  const firstP = S.screen ? go(S.screen) : null;
+
   try {
     S.who = await rpc('whoami');
   } catch (e) {
+    if (firstP) firstP.catch(() => {});
     showErr($('err-app'), errText(e));
     return;
   }
-  S.role = S.who.admin ? 'admin' : 'teacher';
-  $('role-badge').textContent = S.role === 'admin' ? 'إدارة' : ('معلم · ' + (S.who.teacher_uid || '—'));
+  mark('whoami');
+  const role = S.who.admin ? 'admin' : 'teacher';
+  const changed = S.role !== role;
+  writeMe({ role: role, email: S.who.email || '' });
+  S.role = role;
+  show('view-app');
+  $('role-badge').textContent = roleBadge();
   $('who').textContent = S.who.email || '';
   buildNav();
-  const first = S.role === 'admin' ? 'overview' : 't-home';
-  await go(S.screen && navItems().some(([id]) => id === S.screen) ? S.screen : first);
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.screen === S.screen));
+  if (changed || !S.screen) {
+    if (firstP) firstP.catch(() => {});
+    await go(role === 'admin' ? 'overview' : 't-home');
+  } else if (firstP) {
+    await firstP;
+  }
+  mark('ready');
+  bellRefresh();
 }
 
 function setLoginRole(role) {
@@ -2509,16 +3082,29 @@ $('login-form').addEventListener('submit', async (e) => {
 });
 
 $('btn-out').onclick = async () => {
-  await S.sb.auth.signOut();
-  S.session = null; S.screen = null;
+  try { await S.sb.auth.signOut(); } catch (e) {}
+  S.session = null; S.screen = null; S.role = null; S.who = null;
+  writeMe(null);
   pickClear();
   document.body.classList.remove('has-pickbar');
+  $('screen').innerHTML = '';
+  $('nav').innerHTML = '';
   show('view-login');
 };
 $('btn-menu').onclick = () => $('sidebar').classList.toggle('open');
 
-/* الإقلاع: نظهر شاشة الدخول فورًا، والزرار مقفول لحد ما المكتبة تجهز */
-show('view-login');
+/* الإقلاع:
+   - فيه جلسة محفوظة؟ نرسم القايمة والهيدر والهيكل العظمي فورًا من آخر دور معروف.
+   - مفيش جلسة؟ شاشة الدخول تظهر فورًا، والزرار بس هو اللي يستنى المكتبة. */
+(function bootStart() {
+  const me = readMe();
+  const signed = hasStoredSession();
+  if (signed && me && me.role) { paintShell(me.role, me.email); }
+  else if (signed) { show('view-boot'); }
+  else { show('view-login'); }
+  mark('boot-shown');
+})();
+
 $('btn-login').disabled = true;
 $('btn-login').textContent = 'بنجهّز...';
 initSupabase()
