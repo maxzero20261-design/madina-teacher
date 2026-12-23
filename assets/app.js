@@ -279,6 +279,7 @@ const ADMIN_NAV = [
   ['settings', 'الإعدادات'],
   ['brand', 'التخصيص'],
   ['week', 'المسابقة'],
+  ['t-class', 'وضع الفصل'],
   ['space', 'المساحة'],
   ['docs', 'المنهج'],
   ['codes', 'أكواد المنح'],
@@ -294,6 +295,7 @@ const TEACHER_NAV = [
   ['t-home', 'نظرة عامة'],
   ['t-classes', 'فصولي'],
   ['t-week', 'المسابقة'],
+  ['t-class', 'وضع الفصل'],
   ['t-codes', 'أكواد المنح'],
   ['t-curriculum', 'المنهج'],
   ['t-notifs', 'الإشعارات']
@@ -318,7 +320,7 @@ function buildNav() {
 const TITLES = {
   overview: 'نظرة عامة', students: 'الطلاب', classes: 'الفصول', docs: 'المنهج',
   books: 'الكتب', teachers: 'المعلمون', schools: 'المدارس', stats: 'الإحصائيات',
-  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات', 'settings': 'الإعدادات', 'space': 'المساحة', 'brand': 'التخصيص', 'week': 'المسابقة', 't-week': 'المسابقة',
+  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات', 'settings': 'الإعدادات', 'space': 'المساحة', 'brand': 'التخصيص', 'week': 'المسابقة', 't-week': 'المسابقة', 't-class': 'وضع الفصل',
   codes: 'أكواد المنح', 't-codes': 'أكواد المنح',
   't-curriculum': 'المنهج',
   notifs: 'الإشعارات', 't-notifs': 'الإشعارات'
@@ -3735,3 +3737,200 @@ initSupabase()
     $('btn-login').textContent = 'دخول';
     showErr($('login-err'), 'مش قادر أحمّل الاتصال، جرّب تحديث الصفحة.');
   });
+
+/* =====================================================================
+   وضع الفصل — مسابقة على البروجكتر (فكرة «لماح») بأسئلة المنهج
+   المعلم بيعمل جلسة هنا، بيفتح اللعبة على البروجكتر بلينك الجلسة،
+   وبعد المباراة بيعتمد الفايز → ١٠٠ نقطة للفصل في مسابقة الأسبوع (مرة واحدة).
+   ===================================================================== */
+const CLASS_GAME_URL = 'https://maxzero20261-design.github.io/madina-city/madina-city.html';
+const CLASS_SUBJECTS = ['عربي', 'رياضيات', 'دين', 'تاريخ', 'جغرافيا', 'علوم', 'تكنولوجيا', 'فقه', 'منهج ممتع'];
+const CLASS_LINKS_KEY = 'madina-class-links-v1';
+
+function classKeys() {
+  try { return JSON.parse(localStorage.getItem(CLASS_LINKS_KEY) || '{}'); } catch (e) { return {}; }
+}
+function classKeySave(id, key) {
+  const m = classKeys(); m[id] = key;
+  try { localStorage.setItem(CLASS_LINKS_KEY, JSON.stringify(m)); } catch (e) {}
+}
+function classUrls(id, key) {
+  // اللعبة بتقرا الفصل من cls وتوكن المضيف من h (assets/app-classbooks.js)،
+  // وشاشة العرض (assets/app-class.js) ماببتقراش غير ?class=display.
+  const q = '?class=host&cls=' + encodeURIComponent(id) + '&h=' + encodeURIComponent(key);
+  const d = '?class=display';
+  return { host: CLASS_GAME_URL + q, display: CLASS_GAME_URL + d };
+}
+
+function classLinkRow(label, url) {
+  const row = el('div', 'row');
+  row.style.cssText = 'gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center';
+  row.appendChild(el('span', 'muted', label));
+  const a = el('a', 'mono', url);
+  a.href = url; a.target = '_blank'; a.rel = 'noopener';
+  a.style.cssText = 'direction:ltr;word-break:break-all;font-size:12px;flex:1 1 240px';
+  row.appendChild(a);
+  row.appendChild(btn('نسخ', 'sec', () => copyText(url)));
+  return row;
+}
+
+SCREENS['t-class'] = async (host) => { await SCREENS.classGame(host); };
+
+SCREENS.classGame = async (host) => {
+  host.innerHTML = '';
+  let rows = [];
+  try {
+    rows = ((await rpc('admin_classes_list')) || []).filter(r => !r.archived);
+  } catch (e) { toast(errText(e), true); }
+  const nameOf = {};
+  rows.forEach(r => { nameOf[r.class_id] = r.name; });
+
+  let sessions = [], noFn = false;
+  try { sessions = (await rpc('class_session_list', { p_limit: 20 })) || []; }
+  catch (e) { noFn = /find|exist|schema cache|does not/i.test(errText(e)); }
+
+  if (noFn) {
+    const w = card('وضع الفصل');
+    w.appendChild(el('div', 'hint', 'شاشة وضع الفصل محتاجة migration_v39_class_mode.sql يترفع على القاعدة الأول.'));
+    host.appendChild(w);
+    return;
+  }
+
+  /* ---------------- جلسة جديدة ---------------- */
+  const c = card('جلسة جديدة');
+  c.appendChild(el('p', 'sub', 'اختار المادة والفصول (٢ لـ٤). اللعبة بتفتح على البروجكتر، والفرق بتبقى الفصول اللي هتختارها.'));
+  const subj = el('select');
+  subj.style.cssText = 'font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line,#3a2c15);background:#120d06;color:inherit;min-width:160px';
+  CLASS_SUBJECTS.forEach(s => { const o = el('option', null, s); o.value = s; subj.appendChild(o); });
+  const srow = el('div', 'row');
+  srow.style.cssText = 'gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px';
+  srow.appendChild(el('span', 'muted', 'المادة'));
+  srow.appendChild(subj);
+  c.appendChild(srow);
+
+  const pick = el('div');
+  pick.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;margin-top:10px';
+  const boxes = [];
+  rows.forEach(r => {
+    const lab = el('label', 'row');
+    lab.style.cssText = 'gap:6px;align-items:center;padding:6px 10px;border:1px solid var(--line,#3a2c15);border-radius:8px;cursor:pointer';
+    const cb = el('input'); cb.type = 'checkbox'; cb.value = r.class_id;
+    cb.style.cssText = 'width:18px;height:18px;margin:0;accent-color:#c9a227;flex:0 0 auto';
+    lab.appendChild(cb);
+    lab.appendChild(el('span', null, r.name + (r.code ? ' · ' + r.code : '')));
+    cb.addEventListener('change', () => {
+      const on = boxes.filter(x => x.checked);
+      if (on.length > 4) { cb.checked = false; toast('أقصى عدد فصول في المباراة ٤', true); }
+      syncPick();
+    });
+    boxes.push(cb);
+    pick.appendChild(lab);
+  });
+  c.appendChild(pick);
+  const pickHint = el('div', 'hint', '');
+  c.appendChild(pickHint);
+  function syncPick() {
+    const n = boxes.filter(x => x.checked).length;
+    pickHint.textContent = n < 2 ? 'اختار فصلين على الأقل.' : (n + ' فصول — تمام.');
+  }
+  syncPick();
+
+  const links = el('div');
+  c.appendChild(links);
+
+  const go1 = btn('اعمل جلسة', '', async () => {
+    const ids = boxes.filter(x => x.checked).map(x => x.value);
+    if (ids.length < 2 || ids.length > 4) { toast('اختار من ٢ لـ٤ فصول', true); return; }
+    go1.disabled = true;
+    try {
+      const teams = ids.map(id => ({ name: nameOf[id] || 'فصل', class_id: id }));
+      const r = await rpc('class_session_create', { p_subject: subj.value, p_class_ids: ids, p_teams: teams });
+      classKeySave(r.id, r.host_key);
+      links.innerHTML = '';
+      links.appendChild(el('p', 'sub', 'الجلسة جاهزة. افتح لينك المضيف على اللابتوب، وشاشة العرض على البروجكتر.'));
+      const u = classUrls(r.id, r.host_key);
+      links.appendChild(classLinkRow('شاشة المضيف', u.host));
+      links.appendChild(classLinkRow('شاشة العرض', u.display));
+      toast('اتعملت الجلسة');
+      await go('t-class');
+    } catch (e) { toast(errText(e), true); }
+    go1.disabled = false;
+  });
+  c.appendChild(go1);
+  host.appendChild(c);
+
+  /* ---------------- الجلسات ---------------- */
+  const sc = card('الجلسات', btn('تحديث', 'sec', () => go('t-class')));
+  const keys = classKeys();
+  const box = el('div');
+  sc.appendChild(box);
+  const statusPill = (st) => {
+    if (st === 'awarded') return pill('اتعمدت', 'ok');
+    if (st === 'finished') return pill('خلصت — مستنية الاعتماد', 'warn');
+    if (st === 'canceled') return pill('ملغية', 'bad');
+    return pill('مفتوحة', '');
+  };
+  table(box, [
+    { label: 'التاريخ', render: r => fmtDate(r.created_at) },
+    { label: 'المادة', render: r => r.subject },
+    { label: 'الفصول', render: r => (r.class_ids || []).map(id => nameOf[id] || '—').join(' + ') },
+    { label: 'الحالة', render: r => statusPill(r.status) },
+    { label: 'الفايز', render: r => r.winner_class_id ? (nameOf[r.winner_class_id] || '—') : '—' },
+    { label: '', cls: 'acts', render: r => {
+        const w = el('div', 'acts');
+        if (r.status === 'finished') {
+          w.appendChild(btn('اعتمد الفايز', '', () => awardModal(r, nameOf)));
+        } else if (r.status === 'open' && keys[r.id]) {
+          const u = classUrls(r.id, keys[r.id]);
+          const a = el('a', 'btn sec sm', 'لينك المضيف');
+          a.href = u.host; a.target = '_blank'; a.rel = 'noopener';
+          w.appendChild(a);
+        } else if (r.status === 'awarded') {
+          w.appendChild(el('span', 'muted', '١٠٠ نقطة اتحسبت'));
+        }
+        return w;
+      } }
+  ], sessions, 'مفيش جلسات لسه. اعمل جلسة من فوق.');
+  host.appendChild(sc);
+
+  const info = card('إزاي بتتحسب في المسابقة');
+  info.appendChild(el('div', 'hint', 'الفصل الفايز في المباراة بياخد ١٠٠ نقطة على مسابقة الأسبوع، وبحد أقصى مباراة واحدة محسوبة لكل فصل في نفس الأسبوع. المبلغ قابل للتغيير من إعدادات المسابقة (class_mode_points).'));
+  host.appendChild(info);
+};
+
+function awardModal(session, nameOf) {
+  const teams = (session.teams && session.teams.length) ? session.teams : (session.class_ids || []).map((id, i) => ({ name: nameOf[id] || ('فصل ' + (i + 1)), class_id: id, score: 0 }));
+  modal('اعتماد الفايز — ' + (session.subject || ''), (body) => {
+    body.appendChild(el('p', 'sub', 'اختار الفريق الفايز. الاعتماد بيدّي الفصل ١٠٠ نقطة في مسابقة الأسبوع، ومش بيتكرر لنفس الفصل في نفس الأسبوع.'));
+    let sel = -1;
+    const wrap = el('div');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin:10px 0';
+    teams.forEach((t, i) => {
+      const lab = el('label', 'row');
+      lab.style.cssText = 'gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line,#3a2c15);border-radius:8px;cursor:pointer';
+      const rb = el('input'); rb.type = 'radio'; rb.name = 'clsWin'; rb.value = String(i);
+      rb.style.cssText = 'width:18px;height:18px;margin:0;accent-color:#c9a227;flex:0 0 auto';
+      rb.addEventListener('change', () => { sel = i; });
+      lab.appendChild(rb);
+      lab.appendChild(el('b', null, t.name || ('فصل ' + (i + 1))));
+      if (t.score != null) lab.appendChild(el('span', 'muted', ' · ' + num(t.score) + ' نقطة'));
+      wrap.appendChild(lab);
+    });
+    body.appendChild(wrap);
+    const err = el('div', 'err'); err.hidden = true;
+    body.appendChild(err);
+    const b = btn('اعتمد', '', async () => {
+      if (sel < 0) { showErr(err, 'اختار الفريق الأول.'); return; }
+      b.disabled = true;
+      try {
+        const res = await rpc('class_session_award', { p_id: session.id, p_winner_index: sel });
+        if (res && res.awarded) { toast('اتحسبت ' + num(res.points) + ' نقطة لـ' + (nameOf[res.class_id] || 'الفصل')); closeModal(); await go('t-class'); }
+        else if (res && res.reason === 'class_already_counted_this_week') { showErr(err, 'الفصل ده اتحسب له مباراة في نفس الأسبوع بالفعل.'); }
+        else if (res && res.already) { showErr(err, 'الجلسة دي اتعمدت قبل كده.'); }
+        else { showErr(err, 'ماحصلش اعتماد.'); }
+      } catch (e) { showErr(err, errText(e)); }
+      b.disabled = false;
+    });
+    body.appendChild(b);
+  });
+}
