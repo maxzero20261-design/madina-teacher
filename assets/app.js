@@ -313,7 +313,7 @@ async function go(screen) {
   } catch (e) {
     if (seq !== S.goSeq) return;
     box.innerHTML = '';
-    showErr($('err-app'), errText(e));
+    showErr($('err-app'), errAr(e));
     return;
   }
   if (seq !== S.goSeq) return;
@@ -388,7 +388,7 @@ SCREENS.plans = async (host) => {
             });
             toast('اتحفظت «' + (r._name.value || '').trim() + '»');
             await go('plans');
-          } catch (e) { toast(errText(e), true); b.disabled = false; }
+          } catch (e) { toast(errAr(e), true); b.disabled = false; }
         }));
         w.appendChild(btn(r.active ? 'إيقاف' : 'تفعيل', 'sec', async () => {
           try {
@@ -398,7 +398,7 @@ SCREENS.plans = async (host) => {
               p_active: !r.active, p_sort: r.sort
             });
             toast(r.active ? 'اتوقفت' : 'اتفعّلت'); await go('plans');
-          } catch (e) { toast(errText(e), true); }
+          } catch (e) { toast(errAr(e), true); }
         }));
         w.appendChild(btn('حذف', 'danger', async () => {
           if (!confirm('حذف باقة «' + r.name + '» نهائي؟')) return;
@@ -436,12 +436,12 @@ SCREENS.plans = async (host) => {
         const w = el('div', 'acts');
         if (r.status === 'pending') w.appendChild(btn('تفعيل', '', async () => {
           try { await rpc('admin_activate_subscription', { p_sub_id: r.subscription_id }); toast('اتفعّل'); await go('plans'); }
-          catch (e) { toast(errText(e), true); }
+          catch (e) { toast(errAr(e), true); }
         }));
         w.appendChild(btn('حذف', 'danger', async () => {
           if (!confirm('حذف طلب «' + (r.teacher_name || '') + '» على باقة «' + (r.plan_name || '') + '»؟')) return;
           try { await rpc('admin_subscription_delete', { p_sub_id: r.subscription_id }); toast('اتمسح الطلب'); await go('plans'); }
-          catch (e) { toast(errText(e), true); }
+          catch (e) { toast(errAr(e), true); }
         }));
         return w;
       } }
@@ -474,7 +474,7 @@ function planForm(p) {
           p_sort: Number(sortIn.value || 0)
         });
         closeModal(); toast('اتحفظت'); await go('plans');
-      } catch (e) { showErr(err, errText(e)); b.disabled = false; }
+      } catch (e) { showErr(err, errAr(e)); b.disabled = false; }
     }));
   });
 }
@@ -510,7 +510,7 @@ function deleteClass(r) {
         if (confirm('الفصل فيه ' + n + ' طالب/كود. الحذف هيمسحهم كلهم، وأي كروت أوزّعتها من الفصل ده هتبطّل شغالة. متأكد؟')) {
           rpc('admin_delete_class', { p_class_id: r.class_id, p_force: true })
             .then(() => { toast('اتأرشف الفصل واتشال طلابه'); return go('classes'); })
-            .catch((e2) => toast(errText(e2), true));
+            .catch((e2) => toast(errAr(e2), true));
         }
         return;
       }
@@ -530,7 +530,7 @@ function moveStudent(r) {
         const o = el('option', null, c.name + ' · ' + c.code + (c.teacher_name ? ' · ' + c.teacher_name : ''));
         o.value = c.class_id; sel.appendChild(o);
       });
-    }).catch((e) => showErr(err, errText(e)));
+    }).catch((e) => showErr(err, errAr(e)));
     body.appendChild(err);
     body.appendChild(btn('انقل الطالب', '', async (ev) => {
       const b = ev.target; showErr(err, '');
@@ -641,7 +641,7 @@ SCREENS.settings = async (host) => {
     f.appendChild(btn('حفظ', 'sec', async (ev) => {
       const b = ev.target; b.disabled = true;
       try { await rpc('admin_settings_set', { p_key: key, p_value: Number(i.value || 0) }); toast('اتحفظ'); }
-      catch (e) { toast(errText(e), true); }
+      catch (e) { toast(errAr(e), true); }
       b.disabled = false;
     }));
     c.appendChild(f);
@@ -1204,14 +1204,14 @@ async function questionsModal(d) {
           w.appendChild(btn('حذف', 'danger', async () => {
             if (!confirm('متأكد من حذف السؤال؟')) return;
             try { await rpc('admin_question_delete', { p_id: q.id }); await refresh(); }
-            catch (e) { showErr($('err-app'), errText(e)); }
+            catch (e) { showErr($('err-app'), errAr(e)); }
           }));
           return w;
         } }
     ], rows, 'مفيش أسئلة للوثيقة دي.');
   }
   body.appendChild(addBtn);
-  try { await refresh(); } catch (e) { listBox.innerHTML = ''; listBox.appendChild(el('div', 'err', errText(e))); }
+  try { await refresh(); } catch (e) { listBox.innerHTML = ''; listBox.appendChild(el('div', 'err', errAr(e))); }
 }
 
 function questionForm(d, q, onDone) {
@@ -1246,7 +1246,7 @@ function questionForm(d, q, onDone) {
         toast('اتحفظ السؤال');
         if (onDone) await onDone();
       } catch (e) {
-        showErr(err, errText(e));
+        showErr(err, errAr(e));
         save.disabled = false;
       }
     });
@@ -1278,18 +1278,18 @@ SCREENS.docs = async (host) => {
         w.appendChild(btn('الأسئلة', 'sec', () => questionsModal(d)));
         w.appendChild(btn(d.status === 'published' ? 'إلغاء النشر' : 'نشر', 'sec', async () => {
           try { await rpc('admin_publish', { p_kind: 'doc', p_id: d.id, p_on: d.status !== 'published' }); await go('docs'); }
-          catch (e) { showErr($('err-app'), errText(e)); }
+          catch (e) { showErr($('err-app'), errAr(e)); }
         }));
         w.appendChild(btn('حذف', 'danger', async () => {
           if (!confirm('متأكد إنك عايز تحذف الوثيقة «' + d.title + '»؟ الحذف ده أرشفة، مش مسح نهائي.')) return;
           try { await rpc('admin_soft_delete', { p_kind: 'doc', p_id: d.id }); toast('اتحذفت'); await go('docs'); }
-          catch (e) { showErr($('err-app'), errText(e)); }
+          catch (e) { showErr($('err-app'), errAr(e)); }
         }));
         w.appendChild(btn(d.review_state === 'approved' ? 'إلغاء الموافقة' : 'موافقة', 'sec', async () => {
           try {
             await rpc('admin_review', { p_kind: 'doc', p_id: d.id, p_state: d.review_state === 'approved' ? 'pending' : 'approved' });
             await go('docs');
-          } catch (e) { showErr($('err-app'), errText(e)); }
+          } catch (e) { showErr($('err-app'), errAr(e)); }
         }));
         return w;
       } }
@@ -2062,7 +2062,7 @@ async function bookForm(b, tab) {
         toast('اتحفظ');
         await go('books');
       } catch (e) {
-        showErr(err, errText(e));
+        showErr(err, errAr(e));
         save.disabled = false;
       }
     });
@@ -2710,7 +2710,7 @@ SCREENS.teachers = async (host) => {
         w.appendChild(btn('حذف', 'danger', async () => {
           if (!confirm('متأكد إنك عايز تحذف المعلم «' + (r.full_name || r.uid || '') + '»؟ الحذف ده تعطيل، مش مسح نهائي.')) return;
           try { await rpc('admin_soft_delete', { p_kind: 'teacher', p_id: r.user_id }); toast('اتحذف'); await go('teachers'); }
-          catch (e) { showErr($('err-app'), errText(e)); }
+          catch (e) { showErr($('err-app'), errAr(e)); }
         }));
         w.appendChild(btn('جدّد الـUID', 'sec', async () => {
           if (!confirm('تجديد كود ' + (r.uid || '') + '؟ الكود القديم هيبقى مش شغال.')) return;
@@ -2721,7 +2721,7 @@ SCREENS.teachers = async (host) => {
               b.appendChild(el('div', 'bigcode', res.uid));
             });
             await go('teachers');
-          } catch (e) { showErr($('err-app'), errText(e)); }
+          } catch (e) { showErr($('err-app'), errAr(e)); }
         }));
         return w;
       } }
@@ -2735,7 +2735,7 @@ SCREENS.teachers = async (host) => {
     const n = (nameIn.value || '').trim();
     if (!n) return;
     try { await rpc('admin_school_save', { p_id: null, p_name: n, p_archived: false }); toast('اتضافت'); await go('teachers'); }
-    catch (e) { showErr($('err-app'), errText(e)); }
+    catch (e) { showErr($('err-app'), errAr(e)); }
   }));
   const c2 = card('المدارس', addRow);
   const box2 = el('div'); box2.style.marginTop = '6px'; c2.appendChild(box2);
@@ -2746,7 +2746,7 @@ SCREENS.teachers = async (host) => {
         const w = el('div', 'acts');
         w.appendChild(btn(s.archived ? 'ترجيع' : 'أرشفة', 'sec', async () => {
           try { await rpc('admin_school_save', { p_id: s.id, p_name: null, p_archived: !s.archived }); await go('teachers'); }
-          catch (e) { showErr($('err-app'), errText(e)); }
+          catch (e) { showErr($('err-app'), errAr(e)); }
         }));
         return w;
       } }
@@ -2789,7 +2789,7 @@ function teacherForm(schools) {
         });
         await go('teachers');
       } catch (e) {
-        showErr(err, errText(e));
+        showErr(err, errAr(e));
         save.disabled = false; save.textContent = 'إضافة المعلم';
       }
     });
@@ -2817,7 +2817,7 @@ SCREENS.monsters = async (host) => {
         w.appendChild(btn('حذف', 'danger', async () => {
           if (!confirm('متأكد إنك عايز تحذف الوحش «' + m.name + '»؟ الحذف ده تعطيل، مش مسح نهائي.')) return;
           try { await rpc('admin_soft_delete', { p_kind: 'monster', p_id: m.id }); toast('اتحذف'); await go('monsters'); }
-          catch (e) { showErr($('err-app'), errText(e)); }
+          catch (e) { showErr($('err-app'), errAr(e)); }
         }));
         return w;
       } }
@@ -2858,7 +2858,7 @@ function monsterForm(m) {
         toast('اتحفظ');
         await go('monsters');
       } catch (e) {
-        showErr(err, errText(e));
+        showErr(err, errAr(e));
         save.disabled = false;
       }
     });
@@ -2876,7 +2876,7 @@ SCREENS.schools = async (host) => {
     const n = (nameIn.value || '').trim();
     if (!n) return;
     try { await rpc('admin_school_save', { p_id: null, p_name: n, p_archived: false }); toast('اتضافت'); await go('schools'); }
-    catch (e) { showErr($('err-app'), errText(e)); }
+    catch (e) { showErr($('err-app'), errAr(e)); }
   }));
   const c = card('المدارس', addRow);
   const box = el('div'); box.style.marginTop = '6px'; c.appendChild(box);
@@ -2888,12 +2888,12 @@ SCREENS.schools = async (host) => {
         w.appendChild(btn('تعديل الاسم', 'sec', () => schoolForm(s)));
         w.appendChild(btn(s.archived ? 'ترجيع' : 'أرشفة', 'sec', async () => {
           try { await rpc('admin_school_save', { p_id: s.id, p_name: null, p_archived: !s.archived }); await go('schools'); }
-          catch (e) { showErr($('err-app'), errText(e)); }
+          catch (e) { showErr($('err-app'), errAr(e)); }
         }));
         w.appendChild(btn('حذف', 'danger', async () => {
           if (!confirm('متأكد إنك عايز تحذف مدرسة «' + s.name + '»؟ الحذف ده أرشفة، مش مسح نهائي.')) return;
           try { await rpc('admin_soft_delete', { p_kind: 'school', p_id: s.id }); toast('اتحذفت'); await go('schools'); }
-          catch (e) { showErr($('err-app'), errText(e)); }
+          catch (e) { showErr($('err-app'), errAr(e)); }
         }));
         return w;
       } }
@@ -2912,7 +2912,7 @@ function schoolForm(s) {
       try {
         await rpc('admin_school_save', { p_id: s.id, p_name: v, p_archived: !!s.archived });
         closeModal(); toast('اتحفظ'); await go('schools');
-      } catch (e) { showErr(err, errText(e)); save.disabled = false; }
+      } catch (e) { showErr(err, errAr(e)); save.disabled = false; }
     });
     body.appendChild(save);
   });
@@ -3000,7 +3000,7 @@ SCREENS['t-classes'] = async (host) => {
           closeModal();
           toast('اتعمل الفصل · الكود ' + (res && res.code ? res.code : '') + ' · ولّد أكواد الطلبة من زرار «ولّد أكواد» تحت');
           await go('t-classes');
-        } catch (e) { showErr($('err-app'), errText(e)); }
+        } catch (e) { showErr($('err-app'), errAr(e)); }
       });
       body.appendChild(go2);
     });
@@ -3038,7 +3038,7 @@ SCREENS['t-classes'] = async (host) => {
         const g = await rpc('teacher_generate_codes', { p_class_id: r.class_id, p_count: 30 });
         toast('اتولّد ' + ((g && g.count) || 0) + ' كود للفصل');
         await go('t-classes');
-      } catch (e) { showErr($('err-app'), errText(e)); }
+      } catch (e) { showErr($('err-app'), errAr(e)); }
     }));
     head.appendChild(btn('نسخ الأكواد', 'sec', () => copyCodes(codes)));
     head.appendChild(btn('طباعة كروت', 'sec', () => printCards({
@@ -3106,7 +3106,7 @@ function addStudentModal(classId) {
           bb.appendChild(el('div', 'bigcode', res.code));
         });
         await go('t-classes');
-      } catch (e) { showErr(err, errText(e)); b.disabled = false; }
+      } catch (e) { showErr(err, errAr(e)); b.disabled = false; }
     });
     body.appendChild(b);
   });
@@ -3150,7 +3150,7 @@ function renameStudent(x, r) {
         await rpc('teacher_set_student_name', { p_student_id: x.student_id, p_name: v });
         if (x.phone || p) await rpc('teacher_set_guardian_phone', { p_student_id: x.student_id, p_phone: p });
         closeModal(); toast('اتحفظت البيانات'); await go('t-classes');
-      } catch (e) { showErr(err, errText(e)); b.disabled = false; }
+      } catch (e) { showErr(err, errAr(e)); b.disabled = false; }
     }));
   });
 }
@@ -3222,7 +3222,7 @@ SCREENS['t-curriculum'] = async (host) => {
               if (!lvl[d.slug]) lvl[d.slug] = {};
               lvl[d.slug][p.id] = v;
               toast('اتحفظ لـ' + p.name);
-            } catch (e) { toast(errText(e), true); }
+            } catch (e) { toast(errAr(e), true); }
             sv.disabled = false;
           });
           const w = el('div', 'row');
@@ -3362,7 +3362,7 @@ function cropForm(c, crops, farmBase) {
       };
       const next = c ? crops.map(x => x === c ? item : x) : crops.concat([item]);
       try { await saveSection('farm', Object.assign({}, farmBase, { crops: next })); }
-      catch (e) { showErr(err, errText(e)); b.disabled = false; }
+      catch (e) { showErr(err, errAr(e)); b.disabled = false; }
     }));
   });
 }
@@ -3408,7 +3408,7 @@ function fqForm(q, fqRows, farmBase) {
       const item = { __g: g, q: text, a: a, c: cIdx, why: (why.value || '').trim() };
       const next = q ? fqRows.map(x => x === q ? item : x) : fqRows.concat([item]);
       try { await saveSection('farm', Object.assign({}, farmBase, { questions: fqToGroups(next) })); }
-      catch (e) { showErr(err, errText(e)); b.disabled = false; }
+      catch (e) { showErr(err, errAr(e)); b.disabled = false; }
     }));
   });
 }
@@ -3430,7 +3430,7 @@ function missionForm(m, missions) {
       const item = { t: text, kind: (kind.value || '').trim(), n: Number(n.value || 1), go: (go_.value || '').trim() };
       const next = m ? missions.map(x => x === m ? item : x) : missions.concat([item]);
       try { await saveSection('missions', next); }
-      catch (e) { showErr(err, errText(e)); b.disabled = false; }
+      catch (e) { showErr(err, errAr(e)); b.disabled = false; }
     }));
   });
 }
@@ -3568,7 +3568,7 @@ async function enterApp() {
     S.who = await rpc('whoami');
   } catch (e) {
     if (firstP) firstP.catch(() => {});
-    showErr($('err-app'), errText(e));
+    showErr($('err-app'), errAr(e));
     return;
   }
   mark('whoami');
