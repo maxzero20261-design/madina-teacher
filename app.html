@@ -7,8 +7,8 @@
 <title>مدينة العلم — اللوحة</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm">
-<link rel="stylesheet" href="assets/admin.css?v=77">
-<link rel="stylesheet" href="assets/app.css?v=77">
+<link rel="stylesheet" href="assets/admin.css?v=78">
+<link rel="stylesheet" href="assets/app.css?v=78">
 </head>
 <body>
 
@@ -26,7 +26,7 @@
       </div>
     </aside>
     <main class="main">
-      <div class="main-head">
+      <div class="main-head topbar">
         <div class="sk sk-title"></div>
         <div class="head-tools"><span class="sk sk-bell"></span></div>
       </div>
@@ -79,9 +79,14 @@
       </div>
     </aside>
     <main class="main">
-      <div class="main-head">
-        <h1 class="h1" id="screen-title">—</h1>
+      <div class="main-head topbar" id="topbar">
+        <div class="tb-lead">
+          <span class="tb-mark" aria-hidden="true">◈</span>
+          <span class="tb-brand">مدينة العلم</span>
+          <h1 class="h1" id="screen-title">—</h1>
+        </div>
         <div class="head-tools">
+          <button class="btn quiet sm only-mobile" id="btn-menu">القائمة</button>
           <div class="bell-wrap">
             <button class="bell" id="btn-bell" type="button" aria-label="الإشعارات">
               <span class="bell-ico"></span>
@@ -89,7 +94,6 @@
             </button>
             <div class="notif-pop" id="notif-pop" hidden></div>
           </div>
-          <button class="btn quiet sm only-mobile" id="btn-menu">القائمة</button>
         </div>
       </div>
       <div id="err-app" class="err" hidden></div>
@@ -101,7 +105,7 @@
 <div id="modal-root"></div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/qr.js?v=77" defer></script>
-<script type="module" src="assets/app.js?v=77"></script>
+<script src="assets/qr.js?v=78" defer></script>
+<script type="module" src="assets/app.js?v=78"></script>
 </body>
 </html>
