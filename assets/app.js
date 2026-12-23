@@ -1359,7 +1359,10 @@ const ERR_AR = {
   'permission denied': 'مش مسموح بالصلاحية دي',
   'not_teacher': 'الصلاحية دي للمعلم صاحب الفصل بس',
   'not_your_class': 'الفصل ده مش بتاعك',
-  'failed to fetch': 'الشبكة قطعت — جرّب تاني'
+  'failed to fetch': 'الشبكة قطعت — جرّب تاني',
+  'could not find the function': 'الدالة دي لسه مش موجودة على القاعدة — محتاجة migration يتنفذ الأول',
+  'pgrst202': 'الدالة دي لسه مش موجودة على القاعدة — محتاجة migration يتنفذ الأول',
+  'schema cache': 'القاعدة اتحدّثت — حدّث الصفحة وجرّب تاني'
 };
 function errAr(e) {
   const raw = String((e && (e.message || e.error_description)) || e || '').trim();
