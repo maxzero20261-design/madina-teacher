@@ -5,10 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>مدينة العلم — اللوحة</title>
-<link rel="stylesheet" href="assets/admin.css?v=74">
-<link rel="stylesheet" href="assets/app.css?v=74">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm">
+<link rel="stylesheet" href="assets/admin.css?v=77">
+<link rel="stylesheet" href="assets/app.css?v=77">
 </head>
 <body>
+
+<!-- ٠) هيكل اللوحة أثناء التحميل — بيظهر من أول لحظة -->
+<section id="view-boot">
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="side-brand">
+        <span class="mark">◈</span>
+        <div>مدينة العلم<small>بنجهّز اللوحة…</small></div>
+      </div>
+      <div class="boot-nav">
+        <span class="sk sk-nav"></span><span class="sk sk-nav"></span><span class="sk sk-nav"></span>
+        <span class="sk sk-nav"></span><span class="sk sk-nav"></span><span class="sk sk-nav"></span>
+      </div>
+    </aside>
+    <main class="main">
+      <div class="main-head">
+        <div class="sk sk-title"></div>
+        <div class="head-tools"><span class="sk sk-bell"></span></div>
+      </div>
+      <div class="sk-grid">
+        <div class="sk sk-stat"></div><div class="sk sk-stat"></div>
+        <div class="sk sk-stat"></div><div class="sk sk-stat"></div>
+      </div>
+      <div class="sk sk-panel"></div>
+      <div class="sk sk-panel short"></div>
+    </main>
+  </div>
+</section>
 
 <!-- ١) الدخول -->
 <section id="view-login" class="center" hidden>
@@ -51,7 +81,16 @@
     <main class="main">
       <div class="main-head">
         <h1 class="h1" id="screen-title">—</h1>
-        <button class="btn quiet sm only-mobile" id="btn-menu">القائمة</button>
+        <div class="head-tools">
+          <div class="bell-wrap">
+            <button class="bell" id="btn-bell" type="button" aria-label="الإشعارات">
+              <span class="bell-ico"></span>
+              <span class="bell-dot" id="bell-dot" hidden>0</span>
+            </button>
+            <div class="notif-pop" id="notif-pop" hidden></div>
+          </div>
+          <button class="btn quiet sm only-mobile" id="btn-menu">القائمة</button>
+        </div>
       </div>
       <div id="err-app" class="err" hidden></div>
       <div id="screen"></div>
@@ -62,7 +101,7 @@
 <div id="modal-root"></div>
 <div class="toast" id="toast"></div>
 
-<script src="assets/qr.js?v=74"></script>
-<script type="module" src="assets/app.js?v=74"></script>
+<script src="assets/qr.js?v=77" defer></script>
+<script type="module" src="assets/app.js?v=77"></script>
 </body>
 </html>
