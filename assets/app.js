@@ -915,8 +915,13 @@ SCREENS.week = async (host) => {
 
   const board = d.board || [];
   const active = board.filter(r => num(r.points) > 0);
+  if (!active.length) {
+    head.appendChild(el('div', 'hint',
+      'مفيش نقاط مسجّلة الأسبوع ده لسه — كل الفصول على صفر لحد أول إجابة صح. النقاط بتتجمع من محاولات الطلبة على السيرفر، فأول ما حد يجاوب الترتيب بيتحرك لوحده.'));
+  }
   const sum = el('div', 'stat-grid');
-  sum.appendChild(statBox('فصول بتنافس', active.length));
+  sum.appendChild(statBox('فصول مسجّلة', board.length));
+  sum.appendChild(statBox('فصول بنقاط', active.length));
   sum.appendChild(statBox('أعلى نقاط', active.length ? num(active[0].points) : 0));
   sum.appendChild(statBox('طلبة نشطين', board.reduce((a, r) => a + num(r.students), 0)));
   sum.appendChild(statBox('الجائزة للطالب', num(d.prize_gold)));
