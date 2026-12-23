@@ -238,6 +238,7 @@ const ADMIN_NAV = [
   ['classes', 'الفصول'],
   ['plans', 'الباقات'],
   ['settings', 'الإعدادات'],
+  ['brand', 'التخصيص'],
   ['space', 'المساحة'],
   ['docs', 'المنهج'],
   ['codes', 'أكواد المنح'],
@@ -274,7 +275,7 @@ function buildNav() {
 const TITLES = {
   overview: 'نظرة عامة', students: 'الطلاب', classes: 'الفصول', docs: 'المنهج',
   books: 'الكتب', teachers: 'المعلمون', schools: 'المدارس', stats: 'الإحصائيات',
-  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات', 'settings': 'الإعدادات', 'space': 'المساحة',
+  monsters: 'الوحوش', 't-home': 'نظرة عامة', 't-classes': 'فصولي', 'plans': 'الباقات', 'settings': 'الإعدادات', 'space': 'المساحة', 'brand': 'التخصيص',
   codes: 'أكواد المنح', 't-codes': 'أكواد المنح',
   't-curriculum': 'المنهج',
   notifs: 'الإشعارات', 't-notifs': 'الإشعارات'
@@ -648,6 +649,197 @@ SCREENS.settings = async (host) => {
     c.appendChild(f);
   });
   host.appendChild(c);
+};
+
+/* ===== التخصيص: اسم المدرسة والشعار والألوان ونص الترحيب وأقسام اللعبة ===== */
+/* التخزين: game_config بمفتاح brand — قراءة عامة للطالب، كتابة للأدمن بس. */
+const BRAND_KEY = 'brand';
+const BRAND_DEFAULTS = {
+  school_name: 'مدينة العلم',
+  logo_url: '',
+  color_primary: '#c9a227',
+  color_gold: '#f2c53d',
+  welcome_text: '',
+  show_market: true,
+  show_auction: true,
+  show_daily: true
+};
+
+SCREENS.brand = async (host) => {
+  let saved = {};
+  let loadErr = '';
+  try {
+    const r = await rpc('game_config_public');
+    saved = (r && r.sections && r.sections[BRAND_KEY]) || {};
+  } catch (e) {
+    loadErr = errText(e);
+  }
+  const v = Object.assign({}, BRAND_DEFAULTS, saved);
+  host.innerHTML = '';
+
+  const c = card('تخصيص اللعبة', btn('تحديث', 'sec', () => go('brand')));
+  c.appendChild(el('div', 'hint', 'اللي بيتحفظ هنا اللعبة بتقراه وقت التحميل. لو مفيش إعدادات محفوظة، اللعبة بتشتغل بشكلها الحالي بالحرف.'));
+  if (loadErr) c.appendChild(el('div', 'err', 'مش قادر أقرا الإعدادات: ' + loadErr));
+  host.appendChild(c);
+
+  const grid = el('div', 'grid2');
+  c.appendChild(grid);
+  const mk = (label, node, hint) => {
+    const f = el('div', 'field');
+    f.appendChild(el('label', null, label));
+    f.appendChild(node);
+    if (hint) f.appendChild(el('p', 'sub', hint));
+    grid.appendChild(f);
+    return node;
+  };
+
+  const nameIn = mk('اسم المدرسة', input('text', v.school_name), 'بيظهر في شاشة الدخول فوق خانة الكود.');
+
+  const logoIn = input('text', v.logo_url, 'https://…');
+  logoIn.dir = 'ltr';
+  const logoPrev = el('img');
+  logoPrev.alt = '';
+  logoPrev.style.cssText = 'width:44px;height:44px;border-radius:11px;object-fit:cover;border:1px solid var(--line);background:var(--card2);display:none';
+  const logoWrap = el('div', 'row');
+  logoWrap.appendChild(logoPrev);
+  logoWrap.appendChild(logoIn);
+  logoIn.style.flex = '1';
+  const syncLogo = () => {
+    const u = (logoIn.value || '').trim();
+    if (u) { logoPrev.src = u; logoPrev.style.display = 'block'; }
+    else { logoPrev.removeAttribute('src'); logoPrev.style.display = 'none'; }
+  };
+  logoIn.oninput = syncLogo;
+  mk('الشعار (رابط صورة)', logoWrap, '٢٤px في شريط اللعبة. سيبه فاضي = مفيش شعار.');
+  syncLogo();
+
+  const colorRow = (label, val, hint) => {
+    const cp = el('input');
+    cp.type = 'color';
+    cp.value = /^#[0-9a-fA-F]{6}$/.test(val) ? val : '#c9a227';
+    cp.style.cssText = 'width:52px;height:46px;padding:2px;border-radius:12px;cursor:pointer;flex:0 0 auto';
+    const hex = input('text', cp.value);
+    hex.dir = 'ltr';
+    hex.className = 'mono';
+    hex.style.flex = '1';
+    cp.oninput = () => { hex.value = cp.value; };
+    hex.oninput = () => { if (/^#[0-9a-fA-F]{6}$/.test(hex.value.trim())) cp.value = hex.value.trim(); };
+    const w = el('div', 'row');
+    w.appendChild(cp);
+    w.appendChild(hex);
+    mk(label, w, hint);
+    return () => (/^#[0-9a-fA-F]{6}$/.test(hex.value.trim()) ? hex.value.trim() : cp.value);
+  };
+  const getPrimary = colorRow('اللون الأساسي', v.color_primary, 'أزرار اللعبة والذهب والحدود — بيتحكم في --gold.');
+  const getGold = colorRow('اللون الذهبي', v.color_gold, 'لمعة الذهب والأرقام — --gold-bright.');
+
+  const welcomeIn = el('textarea');
+  welcomeIn.rows = 3;
+  welcomeIn.value = v.welcome_text || '';
+  welcomeIn.placeholder = 'مثال: أهلاً بيك في مدينة العلم — ابدأ بدرس النهاردة واكسب ذهب.';
+  mk('نص الترحيب', welcomeIn, 'بيظهر للطالب مرة واحدة فوق شاشة المدينة أول ما يدخل.');
+
+  const toggle = (label, val, hint) => {
+    const wrap = el('label');
+    wrap.style.cssText = 'display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:700';
+    const cb = el('input');
+    cb.type = 'checkbox';
+    cb.checked = val !== false;
+    cb.style.cssText = 'width:20px;height:20px;accent-color:#d4af37';
+    wrap.appendChild(cb);
+    wrap.appendChild(el('span', null, label));
+    const f = el('div', 'field');
+    f.appendChild(wrap);
+    if (hint) f.appendChild(el('p', 'sub', hint));
+    grid.appendChild(f);
+    return cb;
+  };
+  const cbMarket = toggle('السوق شغّال', v.show_market);
+  const cbAuction = toggle('المزاد شغّال', v.show_auction);
+  const cbDaily = toggle('التحدي اليومي شغّال', v.show_daily);
+
+  const err = el('div', 'err');
+  err.hidden = true;
+  c.appendChild(err);
+  const acts = el('div', 'row');
+  acts.style.marginTop = '14px';
+
+  const save = btn('حفظ التخصيص', '', async () => {
+    showErr(err, '');
+    save.disabled = true;
+    save.textContent = 'بنحفظ...';
+    try {
+      await rpc('admin_game_config_save', {
+        p_key: BRAND_KEY,
+        p_value: {
+          school_name: (nameIn.value || '').trim(),
+          logo_url: (logoIn.value || '').trim(),
+          color_primary: getPrimary(),
+          color_gold: getGold(),
+          welcome_text: (welcomeIn.value || '').trim(),
+          show_market: !!cbMarket.checked,
+          show_auction: !!cbAuction.checked,
+          show_daily: !!cbDaily.checked
+        }
+      });
+      toast('اتحفظ التخصيص');
+      await go('brand');
+    } catch (e) {
+      showErr(err, notDeployed(e) ? 'التخصيص محتاج جدول game_config ودالة admin_game_config_save على القاعدة.' : errAr(e));
+    }
+    save.disabled = false;
+    save.textContent = 'حفظ التخصيص';
+  });
+  acts.appendChild(save);
+
+  const reset = btn('رجوع للافتراضي', 'sec', async () => {
+    if (!confirm('تمسح كل إعدادات التخصيص وترجع اللعبة لشكلها الأصلي؟')) return;
+    reset.disabled = true;
+    try {
+      await rpc('admin_game_config_delete', { p_key: BRAND_KEY });
+      toast('رجعت للافتراضي');
+      await go('brand');
+    } catch (e) {
+      showErr(err, errAr(e));
+    }
+    reset.disabled = false;
+  });
+  acts.appendChild(reset);
+  c.appendChild(acts);
+
+  const prev = el('div');
+  prev.style.cssText = 'margin-top:16px;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--card2)';
+  const prevTitle = el('div', 'h2', 'معاينة');
+  prev.appendChild(prevTitle);
+  const prevBody = el('div');
+  prevBody.style.cssText = 'display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap';
+  const pLogo = el('img');
+  pLogo.alt = '';
+  pLogo.style.cssText = 'width:24px;height:24px;border-radius:7px;object-fit:cover;border:1px solid var(--line);display:none';
+  const pName = el('b', null, v.school_name || BRAND_DEFAULTS.school_name);
+  const pPill = el('span', 'pill', 'السوق');
+  const pPill2 = el('span', 'pill', 'المزاد');
+  const pPill3 = el('span', 'pill', 'التحدي');
+  prevBody.appendChild(pLogo);
+  prevBody.appendChild(pName);
+  prevBody.appendChild(pPill);
+  prevBody.appendChild(pPill2);
+  prevBody.appendChild(pPill3);
+  prev.appendChild(prevBody);
+  c.appendChild(prev);
+
+  const paintPrev = () => {
+    const u = (logoIn.value || '').trim();
+    if (u) { pLogo.src = u; pLogo.style.display = 'inline-block'; } else { pLogo.style.display = 'none'; }
+    pName.textContent = (nameIn.value || '').trim() || BRAND_DEFAULTS.school_name;
+    pPill.style.opacity = cbMarket.checked ? '1' : '.35';
+    pPill2.style.opacity = cbAuction.checked ? '1' : '.35';
+    pPill3.style.opacity = cbDaily.checked ? '1' : '.35';
+    prev.style.borderColor = getPrimary();
+  };
+  [nameIn, logoIn].forEach(n => n.addEventListener('input', paintPrev));
+  [cbMarket, cbAuction, cbDaily].forEach(n => n.addEventListener('change', paintPrev));
+  paintPrev();
 };
 
 SCREENS.students = async (host) => {
