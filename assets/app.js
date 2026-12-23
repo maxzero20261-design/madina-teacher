@@ -1691,7 +1691,10 @@ async function copyText(t) {
 
 function grantCodeModal(res) {
   modal('كود المكافأة جاهز', (body) => {
-    body.appendChild(el('div', 'hint', 'ده كود مكافأة — مش كود دخول الطالب. ابعته للمعلم أو وزّعه على الطلاب، وشغّال على فصل واحد بس.'));
+    const scopeTxt = res.class_id
+      ? 'وشغّال على الفصل اللي اخترته بس.'
+      : (res.teacher_id ? 'وشغّال على فصول المعلم المسؤول بس.' : 'وشغّال على الفصل اللي اخترته بس.');
+    body.appendChild(el('div', 'hint', 'ده كود مكافأة — مش كود دخول الطالب. ابعته للمعلم أو وزّعه على الطلاب، ' + scopeTxt));
     const box = el('div', 'codebox');
     box.appendChild(el('div', 'mono codetext', res.code));
     body.appendChild(box);
