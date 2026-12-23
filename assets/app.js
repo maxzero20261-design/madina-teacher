@@ -924,6 +924,7 @@ const ERR_AR = {
   'student_inactive': 'حساب الطالب مش مفعّل',
   'missing_code': 'اكتب الكود الأول',
   'missing_class': 'اختار الفصل',
+  'missing_scope': 'اختار معلم أو فصل — الكود لازم يبقى مربوط بحاجة',
   'bad_amount': 'القيمة لازم رقم أكبر من صفر',
   'bad_max_uses': 'أقصى عدد استخدامات لازم من ١ لـ١٠٠٠٠٠',
   'bad_expiry': 'تاريخ الانتهاء لازم يكون في المستقبل',
@@ -1671,6 +1672,11 @@ function grantState(r) {
   return pill('شغّال', 'ok');
 }
 function grantExpiryText(v) { return v ? fmtDate(v) : '—'; }
+/* السيرفر لسه مش عارف الباراميتر (القاعدة من غير v36)؟ */
+function paramMissing(e) {
+  const m = String((e && e.message) || e);
+  return /p_teacher_id|PGRST202|Could not find the function|does not exist|schema cache/i.test(m);
+}
 async function copyText(t) {
   const s = String(t || '');
   if (!s) return;
@@ -1763,24 +1769,36 @@ async function grantsScreen(host, isAdmin) {
       if (c.teacher_id && !seenT[c.teacher_id]) { seenT[c.teacher_id] = 1; teachers.push({ id: c.teacher_id, name: c.teacher_name || c.teacher_id }); }
     });
     const classesOf = (tid) => (classes || []).filter(c => c.teacher_id === tid && !c.archived);
+    const liveClasses = (classes || []).filter(c => !c.archived);
+    const classLabel = (c) => (c.class_name || c.name || c.class_id) + (c.teacher_name ? (' — ' + c.teacher_name) : '');
 
-    const teacherSel = select(teachers.map(t => t.id), teachers.length ? teachers[0].id : '',
-      Object.fromEntries(teachers.map(t => [t.id, t.name])));
+    /* المعلم المسؤول اختياري: من غيره الفصل بيتختار من كل الفصول */
+    const teacherLabels = { '': 'كل المعلمين' };
+    teachers.forEach(t => { teacherLabels[t.id] = t.name; });
+    const teacherSel = select([''].concat(teachers.map(t => t.id)), '', teacherLabels);
     const classSel = el('select');
     classSel.style.padding = '10px';
     classSel.style.border = '1px solid var(--line)';
     classSel.style.borderRadius = '11px';
     const fillClasses = () => {
       classSel.innerHTML = '';
-      const list = classesOf(teacherSel.value);
+      const list = teacherSel.value ? classesOf(teacherSel.value) : liveClasses;
+      if (teacherSel.value) {
+        /* كود مربوط بالمعلم من غير فصل محدد — يشتغل على كل فصوله (v36) */
+        const any = el('option', null, 'كل فصول المعلم (من غير فصل محدد)');
+        any.value = '';
+        classSel.appendChild(any);
+      }
       if (!list.length) {
-        const op = el('option', null, 'مفيش فصول للمعلم ده');
-        op.value = '';
-        classSel.appendChild(op);
+        if (!teacherSel.value) {
+          const op = el('option', null, 'مفيش فصول في النظام');
+          op.value = '';
+          classSel.appendChild(op);
+        }
         return;
       }
       list.forEach(c => {
-        const op = el('option', null, c.class_name || c.name || c.class_id);
+        const op = el('option', null, classLabel(c));
         op.value = c.class_id;
         classSel.appendChild(op);
       });
@@ -1804,13 +1822,14 @@ async function grantsScreen(host, isAdmin) {
       f.appendChild(node);
       grid.appendChild(f);
     };
-    mkField('المعلم', teacherSel);
-    mkField('الفصل', classSel);
+    mkField('المعلم المسؤول (اختياري)', teacherSel);
+    mkField('الفصل (اختياري لو اخترت معلم)', classSel);
     mkField('نوع المنحة', kindSel);
     mkField('القيمة', amountIn);
-    mkField('أقصى عدد طلاب', maxIn);
+    mkField('عدد المستخدمين (اختياري)', maxIn);
     mkField('ينتهي في (اختياري)', expIn);
     mkField('ملاحظة (اختياري)', noteIn);
+    form.appendChild(el('div', 'hint', 'لو اخترت معلم، الكود بيتقفل على فصوله: سيب الفصل على «كل فصول المعلم» عشان يشتغل في أي فصل ليه، أو حدد فصل واحد. لو سبتها «كل المعلمين»، لازم تختار فصل.'));
 
     const err = el('div', 'err'); err.hidden = true;
     form.appendChild(err);
@@ -1821,16 +1840,26 @@ async function grantsScreen(host, isAdmin) {
       try {
         const amount = Number(amountIn.value || 0);
         if (!amount || amount < 1) throw new Error('bad_amount');
-        if (!classSel.value) throw new Error('missing_class');
-        const res = await rpc('admin_grant_code_create', {
-          p_class_id: classSel.value,
+        if (!teacherSel.value && !classSel.value) throw new Error('missing_scope');
+        const payload = {
+          p_class_id: classSel.value || null,
           p_teacher_id: teacherSel.value || null,
           p_kind: kindSel.value,
           p_amount: amount,
           p_max_uses: maxIn.value ? Number(maxIn.value) : null,
           p_expires_at: expIn.value ? new Date(expIn.value).toISOString() : null,
           p_note: (noteIn.value || '').trim() || null
-        });
+        };
+        let res;
+        try {
+          res = await rpc('admin_grant_code_create', payload);
+        } catch (e) {
+          /* القاعدة لسه من غير عمود المعلم (v36)؟ نجرّب من غير p_teacher_id بدل ما الفورم يفشل */
+          if (!paramMissing(e)) throw e;
+          const p2 = Object.assign({}, payload);
+          delete p2.p_teacher_id;
+          res = await rpc('admin_grant_code_create', p2);
+        }
         grantCodeModal(res);
       } catch (e) {
         showErr(err, errAr(e));
@@ -1868,8 +1897,8 @@ async function grantsScreen(host, isAdmin) {
     { label: 'القيمة', render: r => grantAmountText(r) },
     { label: 'الفصل', render: r => r.class_name || '—' }
   ];
-  if (isAdmin) cols.push({ label: 'المعلم', render: r => r.teacher_name || '—' });
-  cols.push({ label: 'الاستخدام', render: r => grantUsesText(r) });
+  if (isAdmin) cols.push({ label: 'المعلم المسؤول', render: r => r.teacher_name || '—' });
+  cols.push({ label: 'المستخدمون', render: r => grantUsesText(r) });
   cols.push({ label: 'ينتهي', render: r => grantExpiryText(r.expires_at) });
   cols.push({ label: 'الحالة', render: r => grantState(r) });
   cols.push({ label: 'أوامر', cls: 'acts', render: r => {
