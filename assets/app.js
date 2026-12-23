@@ -505,15 +505,15 @@ function deleteStudent(r) {
 function deleteClass(r) {
   if (!confirm('حذف فصل «' + r.name + '» (كود ' + r.code + ')؟')) return;
   rpc('admin_delete_class', { p_class_id: r.class_id, p_force: false })
-    .then(() => { toast('اتمسح الفصل'); return go('classes'); })
+    .then(() => { toast('اتأرشف الفصل واتشال من القايمة'); return go('classes'); })
     .catch((e) => {
       const t = errText(e);
       const m = t.match(/class_not_empty:?(\d*)/);
       if (m) {
         const n = m[1] || '';
-        if (confirm('الفصل فيه ' + n + ' طالب. حذف الفصل هيمسح الطلبة كلهم معاه. متأكد؟')) {
+        if (confirm('الفصل فيه ' + n + ' طالب/كود. الحذف هيمسحهم كلهم، وأي كروت أوزّعتها من الفصل ده هتبطّل شغالة. متأكد؟')) {
           rpc('admin_delete_class', { p_class_id: r.class_id, p_force: true })
-            .then(() => { toast('اتمسح الفصل وطلابه'); return go('classes'); })
+            .then(() => { toast('اتأرشف الفصل واتشال طلابه'); return go('classes'); })
             .catch((e2) => toast(errText(e2), true));
         }
         return;
@@ -924,6 +924,7 @@ SCREENS.week = async (host) => {
   sum.appendChild(statBox('فصول بنقاط', active.length));
   sum.appendChild(statBox('أعلى نقاط', active.length ? num(active[0].points) : 0));
   sum.appendChild(statBox('طلبة نشطين', board.reduce((a, r) => a + num(r.students), 0)));
+  sum.appendChild(statBox('الجائزة للطالب', num(d.prize_gold)));
   head.appendChild(sum);
 
   const tbox = el('div');
@@ -1094,7 +1095,9 @@ SCREENS.students = async (host) => {
 };
 
 SCREENS.classes = async (host) => {
-  const rows = await rpc('admin_classes_list');
+  /* الحذف في القاعدة بيعمل أرشفة (archived=true) — من غير الفلتر ده الفصل بيفضل ظاهر بعد "اتمسح" */
+  const allRows = await rpc('admin_classes_list');
+  const rows = (allRows || []).filter(r => !r.archived);
   const codeMap = {};
   await Promise.all((rows || []).map(async (r) => {
     try { codeMap[r.class_id] = await rpc('teacher_class_codes', { p_class_id: r.class_id }); }
@@ -2454,6 +2457,18 @@ async function grantsScreen(host, isAdmin) {
             await go('codes');
           } catch (e) { showErr($('err-app'), errAr(e)); }
         }));
+        w.appendChild(btn('حذف', 'danger', async () => {
+          if (!confirm('حذف كود المكافأة ' + r.code + '؟ الكود هيقف ومش هيظهر في القايمة تاني.')) return;
+          try {
+            await rpc('admin_grant_code_delete', { p_id: r.id });
+            toast('اتحذف الكود');
+            await go('codes');
+          } catch (e) {
+            if (paramMissing(e)) showErr($('err-app'), 'حذف الكود محتاج migration_v39 يتنفذ على القاعدة الأول.');
+            else if (/code_used/.test(errText(e))) showErr($('err-app'), 'الكود ده استُخدم قبل كده — أوقفه بدل ما تحذفه.');
+            else showErr($('err-app'), errAr(e));
+          }
+        }));
       }
       return w;
     } });
@@ -2992,13 +3007,8 @@ SCREENS['t-classes'] = async (host) => {
       const go2 = btn('إنشاء', '', async () => {
         try {
           const res = await rpc('create_class', { p_name: (i.value || '').trim() });
-          let made = 0;
-          try {
-            const g = await rpc('teacher_generate_codes', { p_class_id: res.class_id, p_count: 30 });
-            made = (g && g.count) || 0;
-          } catch (e) { made = 0; }
           closeModal();
-          toast('اتعمل الفصل · الكود ' + (res && res.code ? res.code : '') + (made ? ' · اتولّد ' + made + ' كود طالب' : ''));
+          toast('اتعمل الفصل · الكود ' + (res && res.code ? res.code : '') + ' · ولّد أكواد الطلبة من زرار «ولّد أكواد» تحت');
           await go('t-classes');
         } catch (e) { showErr($('err-app'), errText(e)); }
       });
@@ -3033,6 +3043,13 @@ SCREENS['t-classes'] = async (host) => {
   for (const r of (rows || [])) {
     const codes = codeMap[r.class_id] || [];
     const head = el('div', 'row');
+    head.appendChild(btn('ولّد أكواد', '', async () => {
+      try {
+        const g = await rpc('teacher_generate_codes', { p_class_id: r.class_id, p_count: 30 });
+        toast('اتولّد ' + ((g && g.count) || 0) + ' كود للفصل');
+        await go('t-classes');
+      } catch (e) { showErr($('err-app'), errText(e)); }
+    }));
     head.appendChild(btn('نسخ الأكواد', 'sec', () => copyCodes(codes)));
     head.appendChild(btn('طباعة كروت', 'sec', () => printCards({
       className: r.name, classCode: r.code,
